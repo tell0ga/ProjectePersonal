@@ -3,111 +3,278 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#191718">
-  <title>Casa o calle · Spotify vs YouTube</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="script.js" defer></script>
+  <title>Casa o calle</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      background: #fff;
+      font-family: system-ui, sans-serif;
+    }
+    .crt-viewer {
+      position: relative;
+      width: 100%;
+      height: 100svh;
+    }
+    .crt-model {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    .crt-model:active { cursor: grabbing; }
+    .crt-viewer > p {
+      position: absolute;
+      inset: 45% 0 auto;
+      margin: 0;
+      color: #444;
+      text-align: center;
+      pointer-events: none;
+    }
+    .crt-viewer { overflow: hidden; }
+    .crt-interface {
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 320px;
+      height: 224px;
+      transform-origin: top left;
+      overflow: hidden;
+      background: #111916;
+      color: #e0efcd;
+      font: bold 14px/1.2 Consolas, monospace;
+      letter-spacing: .08em;
+      box-shadow: inset 0 0 18px #000;
+    }
+    .crt-interface::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(transparent 0 3px, #0003 3px 4px);
+      pointer-events: none;
+    }
+    .crt-menu, .crt-playback { padding: 16px; }
+    .crt-menu h1 { margin: 4px 0 15px; font-size: 20px; }
+    .crt-menu p { font-size: 11px; margin: 10px 0 0; color: #a2b19e; }
+    .crt-menu button, .crt-playback button, .crt-playback a {
+      color: inherit;
+      font: inherit;
+      background: transparent;
+      border: 1px solid #546953;
+      cursor: pointer;
+      padding: 5px 8px;
+    }
+    .crt-menu button { display: block; width: 100%; margin: 6px 0; padding: 8px; text-align: left; }
+    .crt-menu button::before { content: '▷'; padding-right: 9px; }
+    .crt-menu button[aria-pressed="true"] { border-color: currentColor; background: #4d2927; color: #ffd2bd; }
+    .crt-menu button[data-platform="spotify"][aria-pressed="true"] { background: #234b36; color: #b6f7d0; }
+    .crt-menu button[aria-pressed="true"]::before { content: '▶'; }
+    .crt-playback { display: grid; gap: 6px; height: 100%; box-sizing: border-box; grid-template-rows: auto minmax(0,1fr) auto; }
+    .crt-playback[hidden] { display: none; }
+    .crt-playback h2 { margin: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .crt-player iframe { display: block; width: 100%; height: 100%; border: 0; }
+    .crt-actions { display: flex; justify-content: space-between; gap: 4px; font-size: 11px; }
+    .crt-playback[data-platform="youtube"] { grid-template-rows: 24px minmax(0, 1fr) 28px; gap: 7px; padding: 12px 15px 10px; }
+    .crt-playback[data-platform="youtube"] h2 { display: none; }
+    .horizon { position:absolute; inset:0 0 32%; overflow:hidden; border-bottom:1px solid rgb(124 129 146 / 20%); pointer-events:none }
+    .pixel-sky { display:block; width:100%; height:100%; image-rendering:pixelated }
+    .crt-viewer { background:
+      radial-gradient(ellipse 64% 29% at var(--glow-x,50%) 67%, rgb(255 188 99 / var(--twilight,0)), transparent 81%),
+      linear-gradient(to bottom, var(--sky-top,#fff) 0%, color-mix(in oklab,var(--sky-top,#fff) 72%,var(--sky-edge,#fff)) 38%, var(--sky-edge,#fff) 68%, var(--sky-floor,#fff) 100%); }
+    .hour-control { color:var(--clock-ink,#222) }
+    .crt-model { position:relative }
+    .hour-control { position:absolute; right:clamp(16px,4vw,60px); bottom:max(20px,env(safe-area-inset-bottom)); width:min(235px,50vw); display:grid; gap:6px; font:13px Consolas,monospace; text-align:center }
+    .hour-control input { appearance:none; width:100%; height:28px; margin:0; background:transparent; cursor:ew-resize; touch-action:none; user-select:none }
+    .hour-control input::-webkit-slider-runnable-track { height:9px; border-radius:7px; background:linear-gradient(90deg,#505875,#e7ae89,#efd67a,#e4a085,#505875) }
+    .hour-control input::-moz-range-track { height:9px; border-radius:7px; background:linear-gradient(90deg,#505875,#e7ae89,#efd67a,#e4a085,#505875) }
+    .hour-control input::-webkit-slider-thumb { appearance:none; width:19px; height:19px; margin-top:-5px; border:2px solid #333; border-radius:50%; background:white }
+    .hour-control input::-moz-range-thumb { width:16px; height:16px; border:2px solid #333; border-radius:50%; background:white }
+    .empty-hour { margin: 0; padding: 12px; text-align: center; }
+    .crt-interface { background:#09282b; color:#cef2d3; border-radius:4% / 6% }
+    .crt-interface::after { z-index:3; background:radial-gradient(ellipse at center, transparent 55%, #02141b88 110%),repeating-linear-gradient(90deg,#4ff1 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,transparent 0 2px,#00191e33 2px 3px) }
+    .crt-menu { padding:10px 16px }
+    .crt-menu h1 { margin:0 0 5px; font: bold 11px Consolas,monospace; letter-spacing:.18em }
+    .crt-menu button[data-platform], .crt-actions button { margin:0; padding:0; height:57px; color:#74a8a0; border:0; background:transparent; font:900 50px/.95 Impact,'Arial Narrow',sans-serif; letter-spacing:-.02em }
+    .crt-menu button[data-platform]::before { content:none }
+    .crt-menu button[data-platform][aria-pressed="true"], .crt-actions button:focus, .crt-actions button:hover { color:#e2ffca; background:transparent; text-shadow:-1px 0 #7de2ff,1px 0 #e6a489,0 0 6px #b6f7c388 }
+    .crt-playback[data-platform="youtube"] { grid-template-rows:minmax(0,1fr) 28px }
+    .youtube-track {
+      display: grid;
+      grid-template-columns: 82px minmax(0, 1fr);
+      align-items: start;
+      gap: 4px 10px;
+      box-sizing: border-box;
+      border: 1px solid #555957;
+      border-radius: 18px;
+      padding: 5px 9px;
+      background: linear-gradient(145deg, #5c5d5d, #434545);
+      color: #f5f5f0;
+      letter-spacing: 0;
+    }
+    .youtube-track-cover {
+      align-self: center;
+      width: 82px;
+      height: 82px;
+      aspect-ratio: 1;
+      overflow: hidden;
+      border-radius: 12px;
+      background: radial-gradient(circle at 65% 30%, #e56c53 0 8%, #262727 9% 36%, #34363a 37%);
+    }
+    .youtube-track-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .spotify-audio-source { position: absolute; z-index: 0; left: 0; bottom: 0; width: 200px; height: 152px; overflow: hidden; opacity: 0; pointer-events: none; }
+    .spotify-audio-source iframe { display: block; width: 200px; height: 152px; border: 0; }
+    .youtube-track-cover, .youtube-track-meta { position: relative; z-index: 1; }
+    .youtube-track-meta { min-width: 0; align-self: center; }
+    .youtube-track-meta span {
+      display: block;
+      color: #d0d2cc;
+      font-size: 8px;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+    }
+    .youtube-track-meta h3 {
+      font-size: 12px;
+      line-height: 1.1;
+      margin: 3px 0;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 4;
+      overflow-wrap: break-word;
+    }
+    .youtube-track-meta p {
+      margin: 0;
+      color: #deded9;
+      font-size: 9px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .youtube-track-controls { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr) 25px; align-items: center; gap: 5px; min-width: 0; }
+    .youtube-track-progress { height: 4px; background: #303232; border-radius: 4px; overflow: hidden; }
+    .youtube-track-progress i { display: block; width: 0; height: 100%; background: #e4e6df; }
+    .youtube-track-toggle { width: 25px; aspect-ratio: 1; display: grid; place-items: center; border: 0; padding: 0; border-radius: 50%; background: #f4f5f0; color: #454747; font: bold 11px/1 system-ui; cursor: pointer; }
+    .youtube-track-toggle[data-playing]::before { content: ""; display: block; box-sizing: content-box; }
+    .youtube-track-toggle[data-playing="true"]::before { width: 3px; height: 10px; border-inline: 3px solid currentColor; }
+    .youtube-track-toggle[data-playing="false"]::before { width: 0; height: 0; border-block: 5px solid transparent; border-left: 8px solid currentColor; }
+    .youtube-track-toggle:disabled { opacity: .5; cursor: wait; }
+    .youtube-track-time { display: flex; justify-content: space-between; color: #deded9; font: 8px/1.2 Consolas, monospace; }
+    .youtube-track-error { color: #ffd2bd; font: 8px/1.3 Consolas, monospace; }
+    .crt-actions button { height: 26px; font-size: 22px; text-transform: uppercase; }
+    .crt-actions { position: relative; align-items: center; }
+    .crt-stats { position:absolute; inset:0; display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:5px; padding:10px 15px; font:10px Consolas,monospace; }
+    .crt-stats[hidden], .crt-stats [hidden] { display:none; }
+    .crt-stats { grid-template-rows:auto minmax(0,1fr) auto auto; }
+    .crt-drive { display:block; width:100%; height:100%; min-height:0; }
+    .crt-stats-controls { display:flex; flex-wrap:wrap; gap:4px; }
+    .crt-stats-loading {
+      position:absolute; z-index:2; inset:0; display:grid; place-items:center;
+      margin:0; background:#09282b; color:#e2ffca;
+      place-content:center; gap:9px;
+      font:900 34px/.95 Impact,'Arial Narrow',sans-serif; letter-spacing:-.02em;
+      text-shadow:-1px 0 #7de2ff,1px 0 #e6a489,0 0 6px #b6f7c388;
+    }
+    .crt-loading-bars { display:flex; gap:4px; }
+    .crt-loading-bars i { width:20px; height:4px; background:#34565a; animation:crt-load-bar 430ms linear both; }
+    .crt-loading-bars i:nth-child(2) { animation-delay:430ms; }
+    .crt-loading-bars i:nth-child(3) { animation-delay:860ms; }
+    @keyframes crt-load-bar {
+      to { background:#e2ffca; box-shadow:0 0 4px #b6f7c388; }
+    }
+    .crt-stats.crt-immersive {
+      position:fixed; z-index:20; inset:0; box-sizing:border-box;
+      padding:clamp(16px,4vw,48px); gap:clamp(8px,2vh,20px);
+      background:#09282b; color:#cef2d3;
+      font:bold clamp(12px,2vw,20px)/1.3 Consolas,monospace;
+      transform-origin:top left;
+    }
+    .crt-immersive h2 { font-size:clamp(22px,5vw,52px); }
+    .crt-immersive:has(.crt-drive:not([hidden])) { display:block; padding:0; }
+    .crt-immersive:has(.crt-drive:not([hidden])) h2,
+    .crt-immersive:has(.crt-drive:not([hidden])) [data-stats-summary] { display:none; }
+    .crt-immersive .crt-drive { position:absolute; inset:0; background:#06191d; }
+    .crt-immersive:has(.crt-drive:not([hidden])) .crt-stats-controls {
+      position:absolute; z-index:1; bottom:max(14px,env(safe-area-inset-bottom)); left:14px; right:14px;
+      width:fit-content; max-width:calc(100% - 28px); padding:6px; background:#09282be8;
+    }
+    .crt-immersive .crt-stats-controls { gap:8px; }
+    .crt-immersive button { padding:8px 14px; }
+    .crt-immersive::after {
+      content:''; position:absolute; inset:0; pointer-events:none;
+      background:repeating-linear-gradient(transparent 0 3px,#0002 3px 4px);
+    }
+    .crt-stats button:disabled { opacity:.45; cursor:default; }
+    .crt-stats h2, .crt-stats p { margin:0; }
+    .crt-stats h2 { font-size:17px; }
+    .crt-chart { display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:2px; min-height:0; border-bottom:1px solid currentColor; }
+    .crt-chart > span { display:flex; align-items:end; gap:1px; }
+    .crt-chart i { width:50%; display:block; }
+    .crt-chart i:first-child { background:#ff8a7a; }
+    .crt-chart i:last-child { background:#89e1a3; }
+    .crt-chart-axis { display:flex; justify-content:space-between; }
+    .crt-stats button { font:inherit; color:inherit; background:#142429; border:1px solid currentColor; padding:3px 6px; cursor:pointer; }
+    .tv-power {
+      position: absolute;
+      z-index: 2;
+      width: clamp(26px, 3.2svh, 44px);
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%);
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+    }
+    .tv-power:hover, .tv-power:focus-visible {
+      outline: 1px solid #fcf6d8;
+      background: #fffadc26;
+      box-shadow: 0 0 0 3px #30332b25, 0 0 14px #fff3ad90;
+    }
+  </style>
+  <script src="assets/blender/tele-dvd.js" defer></script>
+  <script src="datos-descargados/YouTube/data.js" defer></script>
+  <script src="datos-descargados/Spotify/spotify-hour-data.js" defer></script>
+  <script src="assets/vendor/p5-1.11.13.min.js" defer></script>
+  <script src="crt-menu.js" defer></script>
+  <script src="tele-visor.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="view-switch" role="group" aria-label="Plataforma de escucha">
-  <button type="button" data-view="casa" aria-pressed="false" aria-controls="analisis">YouTube</button>
-  <span class="switch-liquid" aria-hidden="true"></span>
-  <button type="button" data-view="calle" aria-pressed="false" aria-controls="analisis">Spotify</button>
-</div>
-    <div class="sound-wave" aria-hidden="true">
-      <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-      <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-      <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+  <main class="crt-viewer" data-crt-intro>
+    <div class="horizon" aria-hidden="true"><canvas class="pixel-sky"></canvas></div>
+    <canvas class="crt-model" tabindex="0" aria-label="Televisor y DVD en 3D. Arrastra para girarlo."></canvas>
+    <p role="status">Cargando televisor 3D.</p>
+    <div class="crt-interface" hidden>
+      <div class="crt-menu" aria-label="Menú principal">
+        <h1>MENÚ PRINCIPAL</h1>
+        <button type="button" data-platform="youtube" aria-pressed="true">YOUTUBE</button>
+        <button type="button" data-platform="spotify" aria-pressed="false">SPOTIFY</button>
+        <button type="button" data-platform="stats" aria-pressed="false">ESTADÍSTICAS</button>
+        <p>↑ ↓ Elegir · Enter Confirmar</p>
+      </div>
+      <div class="crt-playback" hidden>
+        <h2></h2>
+        <div class="crt-player"></div>
+        <div class="crt-actions">
+          <button type="button" data-tv-back>Volver</button>
+          <button type="button" data-tv-next>Otra pista</button>
+        </div>
+      </div>
+      <section class="crt-stats" hidden aria-labelledby="crt-stats-title">
+        <h2 id="crt-stats-title"></h2>
+        <canvas class="crt-drive" width="320" height="180" aria-hidden="true"></canvas>
+        <div class="crt-chart" role="img" hidden></div>
+        <p data-stats-summary aria-live="polite"></p>
+        <div class="crt-stats-controls">
+          <button type="button" data-stats-back>Volver</button>
+          <a style="color:inherit;align-self:center;font-size:.7em" href="https://www.icgc.cat/es/Geoinformacion-y-mapas/Datos-y-productos/Imagen/Ortofoto-local" target="_blank" rel="noopener">Ortofoto ICGC · CC BY 4.0 · adaptada</a>
+          <button type="button" data-drive-next>Play</button>
+          <button type="button" data-drive-compare aria-pressed="false">Comparar</button>
+        </div>
+      </section>
     </div>
-    <a href="#analisis">El análisis <span aria-hidden="true">↘</span></a>
-  </header>
-
-  <main id="inicio">
-    <section class="cover" aria-labelledby="titulo">
-      <div class="cover-copy">
-        <h1 id="titulo" tabindex="-1">¿Sueno igual<br> <span class="title-home">dentro</span> y <span class="title-away">fuera</span>?</h1>
-        <p>En casa suelo poner YouTube. Cuando salgo, tiro de Spotify. ¿Cambia solo la app o también lo que escucho?</p>
-        <a class="button" href="#analisis">Ver la comparación <span aria-hidden="true">↓</span></a>
-      </div>
-
-      <div class="listening-station">
-        <div class="turntable">
-          <div class="platter" aria-hidden="true"><span class="record playing-record"></span></div>
-          <span class="tonearm" aria-hidden="true"></span>
-          <button class="eject-record" type="button" aria-label="Quitar el disco" disabled></button>
-          <button class="start-record" type="button" aria-label="Reproducir disco" aria-controls="analisis" disabled></button>
-        </div>
-      <div class="sleeves" aria-label="Las dos caras de la comparación">
-        <button class="sleeve home" type="button" data-vinilo="casa" aria-pressed="false" aria-controls="analisis">
-          <span class="sleeve-case" aria-hidden="true"><span class="record"></span></span>
-          <strong>YouTube</strong>
-          <span class="vinyl-stats"><span>En casa</span><strong>816</strong><span>reproducciones</span><small>Historial de música</small></span>
-        </button>
-        <button class="sleeve away" type="button" data-vinilo="calle" aria-pressed="false" aria-controls="analisis">
-          <span class="sleeve-case" aria-hidden="true"><span class="record"></span></span>
-          <strong>Spotify</strong>
-          <span class="vinyl-stats"><span>Fuera de casa</span><strong>940</strong><span>reproducciones</span><small>Dato inventado</small></span>
-        </button>
-      </div>
-      </div>
-    </section>
-
-    <section class="analysis" id="analisis" tabindex="-1" aria-labelledby="pregunta">
-      <div class="analysis-heading">
-        <div>
-          <h2 id="pregunta">¿Qué cambia al salir?</h2>
-          <p>Compararé los dos historiales para ver cuándo escucho música y qué artistas y géneros se repiten en cada plataforma.</p>
-        </div>
-        <p class="status"><span id="periodo-datos">Periodo previsto: el último año</span><br><strong id="estado-datos" role="status">Historiales pendientes</strong></p>
-      </div>
-
-
-      <div id="youtube-stats" class="yt-stats" hidden>
-        <div class="yt-metrics">
-          <div><strong>816</strong><span>Reproducciones de música</span></div>
-          <div><strong>582</strong><span>Vídeos distintos</span></div>
-          <div><strong>132</strong><span>Días con música</span></div>
-        </div>
-        <section class="yt-card">
-          <h3>Mi hora punta: 23:00</h3>
-          <p>112 reproducciones en esa hora. El 57,7 % del total fue entre las 18:00 y las 23:59.</p>
-          <div class="yt-hours" aria-hidden="true"><span class="yt-hour" style="--size:43.75%" title="00:00: 49 reproducciones"></span><span class="yt-hour" style="--size:13.39%" title="01:00: 15 reproducciones"></span><span class="yt-hour" style="--size:3.57%" title="02:00: 4 reproducciones"></span><span class="yt-hour" style="--size:0.00%" title="03:00: 0 reproducciones"></span><span class="yt-hour" style="--size:0.00%" title="04:00: 0 reproducciones"></span><span class="yt-hour" style="--size:0.00%" title="05:00: 0 reproducciones"></span><span class="yt-hour" style="--size:0.00%" title="06:00: 0 reproducciones"></span><span class="yt-hour" style="--size:0.00%" title="07:00: 0 reproducciones"></span><span class="yt-hour" style="--size:0.00%" title="08:00: 0 reproducciones"></span><span class="yt-hour" style="--size:0.00%" title="09:00: 0 reproducciones"></span><span class="yt-hour" style="--size:1.79%" title="10:00: 2 reproducciones"></span><span class="yt-hour" style="--size:1.79%" title="11:00: 2 reproducciones"></span><span class="yt-hour" style="--size:12.50%" title="12:00: 14 reproducciones"></span><span class="yt-hour" style="--size:33.04%" title="13:00: 37 reproducciones"></span><span class="yt-hour" style="--size:27.68%" title="14:00: 31 reproducciones"></span><span class="yt-hour" style="--size:34.82%" title="15:00: 39 reproducciones"></span><span class="yt-hour" style="--size:62.50%" title="16:00: 70 reproducciones"></span><span class="yt-hour" style="--size:73.21%" title="17:00: 82 reproducciones"></span><span class="yt-hour" style="--size:73.21%" title="18:00: 82 reproducciones"></span><span class="yt-hour" style="--size:52.68%" title="19:00: 59 reproducciones"></span><span class="yt-hour" style="--size:63.39%" title="20:00: 71 reproducciones"></span><span class="yt-hour" style="--size:43.75%" title="21:00: 49 reproducciones"></span><span class="yt-hour" style="--size:87.50%" title="22:00: 98 reproducciones"></span><span class="yt-hour is-peak" style="--size:100.00%" title="23:00: 112 reproducciones"></span></div>
-          <div class="yt-axis" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
-          <ul class="yt-bars"><li><span>00:00 a 05:59</span><strong>68</strong><span class="yt-track" aria-hidden="true"><i style="--size:14.44%"></i></span></li><li><span>06:00 a 11:59</span><strong>4</strong><span class="yt-track" aria-hidden="true"><i style="--size:0.85%"></i></span></li><li><span>12:00 a 17:59</span><strong>273</strong><span class="yt-track" aria-hidden="true"><i style="--size:57.96%"></i></span></li><li><span>18:00 a 23:59</span><strong>471</strong><span class="yt-track" aria-hidden="true"><i style="--size:100.00%"></i></span></li></ul>
-          <details class="yt-hour-detail"><summary>Ver las 24 horas</summary><ul class="yt-bars"><li><span>00:00 a 00:59</span><strong>49</strong><span class="yt-track" aria-hidden="true"><i style="--size:43.75%"></i></span></li><li><span>01:00 a 01:59</span><strong>15</strong><span class="yt-track" aria-hidden="true"><i style="--size:13.39%"></i></span></li><li><span>02:00 a 02:59</span><strong>4</strong><span class="yt-track" aria-hidden="true"><i style="--size:3.57%"></i></span></li><li><span>03:00 a 03:59</span><strong>0</strong><span class="yt-track" aria-hidden="true"><i style="--size:0.00%"></i></span></li><li><span>04:00 a 04:59</span><strong>0</strong><span class="yt-track" aria-hidden="true"><i style="--size:0.00%"></i></span></li><li><span>05:00 a 05:59</span><strong>0</strong><span class="yt-track" aria-hidden="true"><i style="--size:0.00%"></i></span></li><li><span>06:00 a 06:59</span><strong>0</strong><span class="yt-track" aria-hidden="true"><i style="--size:0.00%"></i></span></li><li><span>07:00 a 07:59</span><strong>0</strong><span class="yt-track" aria-hidden="true"><i style="--size:0.00%"></i></span></li><li><span>08:00 a 08:59</span><strong>0</strong><span class="yt-track" aria-hidden="true"><i style="--size:0.00%"></i></span></li><li><span>09:00 a 09:59</span><strong>0</strong><span class="yt-track" aria-hidden="true"><i style="--size:0.00%"></i></span></li><li><span>10:00 a 10:59</span><strong>2</strong><span class="yt-track" aria-hidden="true"><i style="--size:1.79%"></i></span></li><li><span>11:00 a 11:59</span><strong>2</strong><span class="yt-track" aria-hidden="true"><i style="--size:1.79%"></i></span></li><li><span>12:00 a 12:59</span><strong>14</strong><span class="yt-track" aria-hidden="true"><i style="--size:12.50%"></i></span></li><li><span>13:00 a 13:59</span><strong>37</strong><span class="yt-track" aria-hidden="true"><i style="--size:33.04%"></i></span></li><li><span>14:00 a 14:59</span><strong>31</strong><span class="yt-track" aria-hidden="true"><i style="--size:27.68%"></i></span></li><li><span>15:00 a 15:59</span><strong>39</strong><span class="yt-track" aria-hidden="true"><i style="--size:34.82%"></i></span></li><li><span>16:00 a 16:59</span><strong>70</strong><span class="yt-track" aria-hidden="true"><i style="--size:62.50%"></i></span></li><li><span>17:00 a 17:59</span><strong>82</strong><span class="yt-track" aria-hidden="true"><i style="--size:73.21%"></i></span></li><li><span>18:00 a 18:59</span><strong>82</strong><span class="yt-track" aria-hidden="true"><i style="--size:73.21%"></i></span></li><li><span>19:00 a 19:59</span><strong>59</strong><span class="yt-track" aria-hidden="true"><i style="--size:52.68%"></i></span></li><li><span>20:00 a 20:59</span><strong>71</strong><span class="yt-track" aria-hidden="true"><i style="--size:63.39%"></i></span></li><li><span>21:00 a 21:59</span><strong>49</strong><span class="yt-track" aria-hidden="true"><i style="--size:43.75%"></i></span></li><li><span>22:00 a 22:59</span><strong>98</strong><span class="yt-track" aria-hidden="true"><i style="--size:87.50%"></i></span></li><li><span>23:00 a 23:59</span><strong>112</strong><span class="yt-track" aria-hidden="true"><i style="--size:100.00%"></i></span></li></ul></details>
-        </section>
-        <div class="yt-grid">
-          <section class="yt-card"><h3>Artistas más reproducidos</h3><ul class="yt-bars"><li><span>CA7RIEL &amp; PACO AMOROSO</span><strong>63</strong><span class="yt-track" aria-hidden="true"><i style="--size:100.00%"></i></span></li><li><span>Cruzzi</span><strong>56</strong><span class="yt-track" aria-hidden="true"><i style="--size:88.89%"></i></span></li><li><span>Kidd Keo</span><strong>27</strong><span class="yt-track" aria-hidden="true"><i style="--size:42.86%"></i></span></li><li><span>Bizarrap</span><strong>24</strong><span class="yt-track" aria-hidden="true"><i style="--size:38.10%"></i></span></li><li><span>Bad Bunny</span><strong>23</strong><span class="yt-track" aria-hidden="true"><i style="--size:36.51%"></i></span></li></ul><p class="yt-note">Recuento aproximado por canal y título.</p></section>
-          <section class="yt-card"><h3>Los vídeos que más repito</h3><ul class="yt-bars"><li><span>Ca7riel &amp; Paco Amoroso: Tiny Desk Concert</span><strong>9</strong><span class="yt-track" aria-hidden="true"><i style="--size:100.00%"></i></span></li><li><span>Cruzzi - ISSEY MIYAKE (Visualizer)</span><strong>8</strong><span class="yt-track" aria-hidden="true"><i style="--size:88.89%"></i></span></li><li><span>Fred again.., CA7RIEL &amp; Paco Amoroso - Beto’s Horns (Paris, 27th October 2025)</span><strong>7</strong><span class="yt-track" aria-hidden="true"><i style="--size:77.78%"></i></span></li></ul></section>
-        </div>
-        <section class="yt-card"><h3>Mi semana en YouTube</h3><ul class="yt-bars"><li><span>Lunes</span><strong>179</strong><span class="yt-track" aria-hidden="true"><i style="--size:98.35%"></i></span></li><li><span>Martes</span><strong>95</strong><span class="yt-track" aria-hidden="true"><i style="--size:52.20%"></i></span></li><li><span>Miércoles</span><strong>93</strong><span class="yt-track" aria-hidden="true"><i style="--size:51.10%"></i></span></li><li><span>Jueves</span><strong>106</strong><span class="yt-track" aria-hidden="true"><i style="--size:58.24%"></i></span></li><li><span>Viernes</span><strong>62</strong><span class="yt-track" aria-hidden="true"><i style="--size:34.07%"></i></span></li><li><span>Sábado</span><strong>99</strong><span class="yt-track" aria-hidden="true"><i style="--size:54.40%"></i></span></li><li><span>Domingo</span><strong>182</strong><span class="yt-track" aria-hidden="true"><i style="--size:100.00%"></i></span></li></ul></section>
-        <p class="yt-note">Hora local de Barcelona. El historial registra reproducciones y la hora de inicio, pero no los minutos escuchados.</p>
-      </div>
-
-      <div class="topics">
-        <details name="comparacion" open>
-          <summary>Horarios</summary>
-          <p>¿A qué horas suelo darle al play en cada plataforma?</p>
-        </details>
-        <details name="comparacion">
-          <summary>Artistas</summary>
-          <p>¿A quién escucho tanto en casa como fuera? ¿Quién se queda en un solo lado?</p>
-        </details>
-        <details name="comparacion">
-          <summary>Géneros</summary>
-          <p>¿Cambian los géneros que más escucho según la plataforma?</p>
-        </details>
-        <details name="comparacion">
-          <summary>Ambiente</summary>
-          <p>Mi hipótesis es que en casa pongo música más tranquila. Queda por comprobar con los datos.</p>
-        </details>
-      </div>
-
-      <p class="method">Uso cada plataforma como pista de dónde escucho. Puede haber excepciones: el historial por sí solo no confirma mi ubicación. Las fechas exactas se decidirán cuando lleguen los datos.</p>
-    </section>
+    <button type="button" class="tv-power" aria-label="Apagar televisor" aria-pressed="true" hidden></button>
+    <label class="hour-control"><span>selector de hora</span><output hidden for="listen-hour"></output><input id="listen-hour" data-hour-selector type="range" min="0" max="1439" step="1"></label>
   </main>
-
-  <footer><a href="#inicio">Volver arriba ↑</a></footer>
 </body>
 </html>

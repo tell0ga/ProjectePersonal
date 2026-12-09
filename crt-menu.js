@@ -1,0 +1,965 @@
+(() => {
+  const screen = document.querySelector('.crt-interface');
+  const stage = screen.parentElement;
+  const menu = screen.querySelector('.crt-menu');
+  const playback = screen.querySelector('.crt-playback');
+  const choices = [...menu.querySelectorAll('[data-platform]')];
+  const player = playback.querySelector('.crt-player');
+  const back = playback.querySelector('[data-tv-back]');
+  const next = playback.querySelector('[data-tv-next]');
+  const stats = screen.querySelector('.crt-stats');
+  const statsBack = stats.querySelector('[data-stats-back]');
+  const hourSelector = stage.querySelector('[data-hour-selector]');
+  const hourOutput = stage.querySelector('.hour-control output');
+  const sky = stage.querySelector('.pixel-sky');
+  const songs = {spotify: spotifyHourTracks};
+  let selection = 0;
+  let platform;
+  let previous;
+  let spotifyAPI;
+  let spotifyController;
+  let spotifyTimer;
+  let customPlayerUI;
+  let selectedHour = 0;
+
+  function tracksAtHour() {
+    return songs.spotify.filter(track => track.hours[selectedHour] > 0);
+  }
+
+  // Top of sky, horizon and ground at each lighting change.
+  const skyStops = [
+    [0,'020309','10162b','04050b'], [5,'080c20','30283e','10101c'],
+    [6,'363655','68758e','63505d'], [8,'628bc6','bad1dc','eee5de'],
+    [10,'548ede','acd7ef','ffffff'], [15,'548ede','acd7ef','ffffff'],
+    [17,'767599','aba3b9','977c88'], [18,'583651','746781','4b354d'],
+    [19,'151328','553450','201729'], [21,'050711','171c35','070811'],
+    [24,'020309','10162b','04050b']
+  ];
+
+  function lightSky(clock) {
+    const end = skyStops.findIndex(stop => stop[0] > clock);
+    const from = skyStops[end - 1], to = skyStops[end];
+    const t = (clock - from[0]) / (to[0] - from[0]);
+    const blend = t * t * (3 - 2 * t);
+    ['--sky-top','--sky-edge','--sky-floor'].forEach((name, index) => {
+      const channels = [0,2,4].map(offset => {
+        const a = parseInt(from[index+1].slice(offset,offset+2),16);
+        const b = parseInt(to[index+1].slice(offset,offset+2),16);
+        return Math.round(a + (b-a)*blend);
+      });
+      stage.style.setProperty(name, 'rgb(' + channels.join(',') + ')');
+    });
+    const solarProgress = Math.min(1, Math.max(0, (clock - 6) / 12));
+    const twilight = Math.max(0, 1 - Math.min(Math.abs(clock - 6), Math.abs(clock - 18)) / 2.5);
+    stage.style.setProperty('--glow-x', (5 + solarProgress * 90) + '%');
+    stage.style.setProperty('--twilight', (0.75 * twilight * twilight).toFixed(3));
+    stage.style.setProperty('--clock-ink', clock < 6.7 || clock >= 17.5 ? '#f6f3ed' : '#252532');
+  }
+
+  function paintSky(clock, daylight, phase, altitude) {
+    const w = Math.max(1, Math.round(sky.clientWidth / 3));
+    const h = Math.max(1, Math.round(sky.clientHeight / 3));
+    if (sky.width !== w || sky.height !== h) {
+      sky.width = w;
+      sky.height = h;
+    }
+    const ctx = sky.getContext('2d');
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    const top = stage.style.getPropertyValue('--sky-top');
+    const edge = stage.style.getPropertyValue('--sky-edge');
+    gradient.addColorStop(0, top);
+    gradient.addColorStop(1, edge);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+    const glowStrength = Number(stage.style.getPropertyValue('--twilight'));
+    if (glowStrength > 0) {
+      const solarPhase = Math.max(0, Math.min(1, (clock - 6) / 12));
+      ctx.save();
+      ctx.translate(w * (.05 + .9 * solarPhase), h * (1 - .78 * Math.sin(Math.PI * solarPhase)));
+      ctx.scale(w * .65, h * .9);
+      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      glow.addColorStop(0, '#fff0b5');
+      glow.addColorStop(.24, clock < 12 ? '#ffc990' : '#ffae58');
+      glow.addColorStop(.56, clock < 12 ? '#ec969eaa' : '#e97467bb');
+      glow.addColorStop(1, 'rgba(207,106,140,0)');
+      ctx.fillStyle = glow;
+      ctx.globalAlpha = Math.sqrt(glowStrength / .75);
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+    const noise = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+    ctx.globalAlpha = Math.min(1, Math.max(0, 5.9 - clock, clock - 18.1));
+    ctx.fillStyle = '#e0e5ff';
+    for (let i = 1; i < w / 2; i++) {
+      const x = Math.floor(noise(i) * w), y = Math.floor(noise(i + 415) * h);
+      ctx.fillRect(x, y, 1, 1);
+      if (i % 19 === 0) { ctx.fillRect(x-1,y,3,1); ctx.fillRect(x,y-1,1,3); }
+    }
+    ctx.globalAlpha = 1;
+    const x = Math.round(w * (.05 + .9 * phase)), y = Math.round(h * (1 - .78 * altitude));
+    const r = Math.max(4, Math.round(Math.min(w,h) * .085));
+    ctx.fillStyle = daylight ? '#fff1b1' : '#d8dcef';
+    function polygon(points, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(...points[0]);
+      for (const point of points.slice(1)) ctx.lineTo(...point);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const rim = Array.from({length: 14}, (_, i) => {
+      const angle = i * Math.PI / 7;
+      return [x+r*Math.cos(angle), y+r*Math.sin(angle)];
+    });
+    if (daylight) {
+      polygon(rim, ctx.fillStyle);
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.clip();
+      const surface = ctx.createRadialGradient(x-r*.32, y-r*.35, 0, x, y, r);
+      surface.addColorStop(0, '#f4f1de');
+      surface.addColorStop(.8, '#d6d7ce');
+      surface.addColorStop(1, '#bbbfc1');
+      ctx.fillStyle = surface;
+      ctx.fillRect(x-r, y-r, 2*r, 2*r);
+      ctx.restore();
+    }
+    for (let i = 0; i < 12; i++) {
+      const left = (noise(i+23)*1.12-.12)*w;
+      const base = (.33+.65*noise(i+79))*h;
+      const width = (.09+.15*noise(i+17))*w;
+      const rise = (.018+.04*noise(i+55))*h;
+      const crest = [left+width*(.32+.25*noise(i)),base-rise];
+      const tip = [left+width,base];
+      const foot = [left+width*.62,base+rise*.23];
+      ctx.globalAlpha = .35;
+      polygon([[left,base],crest,foot],edge);
+      polygon([crest,[left+width*.76,base-rise*.63],tip,foot],top);
+    }
+    ctx.globalAlpha = 1;
+    // Ordered dithering on a five-bit-per-channel palette.
+    const frame = ctx.getImageData(0, 0, w, h);
+    const order = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+    for (let row = 0; row < h; row++) {
+      for (let col = 0; col < w; col++) {
+        const offset = (row*w+col)*4;
+        const threshold = (order[(row%4)*4+col%4]+.5)/16;
+        for (let c = offset; c < offset+3; c++) {
+          frame.data[c] = Math.floor(frame.data[c]*31/255+threshold)*255/31;
+        }
+      }
+    }
+    ctx.putImageData(frame, 0, 0);
+  }
+  function updateHour() {
+    const minutes = Number(hourSelector.value);
+    const clock = minutes / 60;
+    lightSky(clock);
+    selectedHour = Math.floor(clock);
+    const time = String(selectedHour).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+    hourOutput.value = time;
+    stage.dispatchEvent(new Event('crt:time'));
+    hourSelector.setAttribute('aria-valuetext', time);
+    const daylight = clock >= 6 && clock < 18;
+    const phase = ((clock + (daylight ? 18 : 6)) % 24) / 12;
+    const altitude = Math.sin(Math.PI * phase);
+    paintSky(clock, daylight, phase, altitude);
+    const hue = (clock < 12 ? 26 : 12) + (clock < 12 ? 29 : 43) * altitude;
+    stage.querySelector('.crt-model').style.filter = daylight
+      ? `drop-shadow(${(0.5 - phase) * 18}px 3px 10px hsl(${hue} 80% 57% / .23))`
+      : '';
+    if (!playback.hidden && !tracksAtHour().length && !player.querySelector('.empty-hour')) randomTrack();
+  }
+
+  new ResizeObserver(updateHour).observe(sky.parentElement);
+  function select(index) {
+    selection = index;
+    choices.forEach((choice, i) => choice.setAttribute('aria-pressed', String(i === index)));
+  }
+
+
+  function stopPlayer() {
+    currentRequest++;
+    customPlayerUI = undefined;
+    clearInterval(spotifyTimer);
+    spotifyTimer = undefined;
+    spotifyController?.destroy();
+    spotifyController = undefined;
+    player.replaceChildren();
+  }
+
+  function loadSpotify() {
+    spotifyAPI ??= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      window.onSpotifyIframeApiReady = resolve;
+      script.src = 'https://open.spotify.com/embed/iframe-api/v1';
+      script.onerror = () => reject(new Error('No se pudo cargar Spotify'));
+      document.head.append(script);
+      setTimeout(() => reject(new Error('Spotify no responde')), 10000);
+    });
+    return spotifyAPI;
+  }
+
+  function formatTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+    return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+  }
+
+  function updateCustomPlayer(data) {
+    if (!customPlayerUI) return;
+    const {button, fill, elapsed, duration} = customPlayerUI;
+    const isPlaying = !data.isPaused && !data.isBuffering;
+    const length = (data.duration || 0) / 1000;
+    const position = (data.position || 0) / 1000;
+    fill.style.width = length ? `${Math.min(100, position / length * 100)}%` : '0%';
+    elapsed.textContent = formatTime(position);
+    duration.textContent = formatTime(length);
+    button.dataset.playing = String(isPlaying);
+    button.textContent = '';
+    button.setAttribute('aria-label', isPlaying ? 'Pausar canción' : 'Reproducir canción');
+    clearInterval(spotifyTimer);
+    if (isPlaying) {
+      let lastPosition = position;
+      let lastTick = performance.now();
+      spotifyTimer = setInterval(() => {
+        if (!customPlayerUI) return;
+        const current = lastPosition + (performance.now() - lastTick) / 1000;
+        fill.style.width = length ? `${Math.min(100, current / length * 100)}%` : '0%';
+        elapsed.textContent = formatTime(current);
+      }, 300);
+    }
+  }
+
+  async function playSpotify(track, request, {mount: customMount, onPlaybackUpdate, onReady} = {}) {
+    try {
+      const api = await loadSpotify();
+      if (request !== currentRequest) return;
+      const mount = customMount || document.createElement('div');
+      if (!customMount) player.replaceChildren(mount);
+      api.createController(mount, {
+        uri: `spotify:track:${track.id}`,
+        width: customMount ? '200' : '100%',
+        height: '152',
+      }, controller => {
+        if (request !== currentRequest) {
+          controller.destroy();
+          return;
+        }
+        spotifyController = controller;
+        controller.addListener('ready', () => {
+          if (request !== currentRequest) return;
+          if (onPlaybackUpdate) controller.addListener('playback_update', event => onPlaybackUpdate(event.data));
+          controller.play();
+          onReady?.(controller);
+        });
+      });
+    } catch {
+      if (request === currentRequest && !customMount) {
+        const frame = document.createElement('iframe');
+        frame.src = `https://open.spotify.com/embed/track/${track.id}?autoplay=1`;
+        frame.title = track.title;
+        frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        player.replaceChildren(frame);
+      }
+    }
+  }
+
+  function showYouTubeStyleTrack(track, request) {
+    const card = document.createElement('article');
+    card.className = 'youtube-track';
+    card.style.position = 'relative';
+    const cover = document.createElement('div');
+    cover.className = 'youtube-track-cover';
+    cover.setAttribute('aria-hidden', 'true');
+    const artwork = document.createElement('img');
+    artwork.alt = '';
+    cover.append(artwork);
+    fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(`https://open.spotify.com/track/${track.id}`)}`)
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (data?.thumbnail_url) artwork.src = data.thumbnail_url; })
+      .catch(() => {});
+
+    const metadata = document.createElement('div');
+    metadata.className = 'youtube-track-meta';
+    const source = document.createElement('span');
+    source.textContent = 'YouTube';
+    const title = document.createElement('h3');
+    title.textContent = track.title;
+    const artist = document.createElement('p');
+    artist.textContent = track.artist;
+    metadata.append(source, title, artist);
+
+    const controls = document.createElement('div');
+    controls.className = 'youtube-track-controls';
+    const progress = document.createElement('div');
+    progress.className = 'youtube-track-progress';
+    const fill = document.createElement('i');
+    progress.append(fill);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'youtube-track-toggle';
+    button.textContent = '…';
+    button.disabled = true;
+    button.setAttribute('aria-label', 'Cargando canción de Spotify');
+    button.addEventListener('click', () => spotifyController?.togglePlay());
+    controls.append(progress, button);
+    const time = document.createElement('div');
+    time.className = 'youtube-track-time';
+    const elapsed = document.createElement('span');
+    elapsed.textContent = '0:00';
+    const duration = document.createElement('span');
+    duration.textContent = '0:00';
+    time.append(elapsed, duration);
+    metadata.append(controls, time);
+
+    const audioMount = document.createElement('div');
+    audioMount.className = 'spotify-audio-source';
+    audioMount.setAttribute('aria-hidden', 'true');
+    audioMount.inert = true;
+    const embedMount = document.createElement('div');
+    audioMount.append(embedMount);
+    card.append(cover, metadata, audioMount);
+    player.replaceChildren(card);
+    customPlayerUI = {button, fill, elapsed, duration};
+    playSpotify(track, request, {
+      mount: embedMount,
+      onPlaybackUpdate: updateCustomPlayer,
+      onReady: () => {
+        if (request === currentRequest) button.disabled = false;
+      },
+    });
+  }
+
+  let currentRequest = 0;
+  function randomTrack() {
+    const available = tracksAtHour();
+    const pool = available.filter(track => track.id !== previous);
+    const choicesForHour = pool.length ? pool : available;
+    const track = choicesForHour[Math.floor(Math.random() * choicesForHour.length)];
+    if (!track) {
+      stopPlayer();
+      playback.dataset.platform = platform;
+      playback.querySelector('h2').textContent = '';
+      const message = document.createElement('p');
+      message.className = 'empty-hour';
+      message.textContent = 'Sin escuchas registradas en esta hora';
+      player.append(message);
+      return;
+    }
+    previous = track.id;
+    stopPlayer();
+    currentRequest = Date.now() + Math.random();
+    const request = currentRequest;
+    playback.dataset.platform = platform;
+    playback.querySelector('h2').textContent = platform === 'youtube'
+      ? `YOUTUBE · ${String(selectedHour).padStart(2, '0')}:00`
+      : track.title;
+    if (platform === 'spotify') playSpotify(track, request);
+    else showYouTubeStyleTrack(track, request);
+  }
+
+  function confirm() {
+    if (choices[selection].dataset.platform === 'stats') {
+      if (!stage.inert) showStats();
+      return;
+    }
+    platform = choices[selection].dataset.platform;
+    menu.hidden = true;
+    playback.hidden = false;
+    randomTrack();
+    back.focus({preventScroll: true});
+  }
+
+  const drive = stats.querySelector('.crt-drive');
+  const driveNext = stats.querySelector('[data-drive-next]');
+  const driveCompare = stats.querySelector('[data-drive-compare]');
+  const driveChart = stats.querySelector('.crt-chart');
+  const driveSummary = stats.querySelector('[data-stats-summary]');
+  const driveTitle = stats.querySelector('h2');
+  const driveTracks = [records, spotifyHourTracks];
+  const home = [55,52], station = [40,77], campusStation = [293,131];
+  const university = [298,111];
+  const toStation = [home,[55,59],[49,64],[38,72],station];
+  const longitudePerUnit = .0449 / 253;
+  const latitudePerUnit = .0077 / 54;
+  const mapPoint = (longitude, latitude) => [
+    station[0] + (longitude - 2.13083) / longitudePerUnit,
+    station[1] + (41.38389 - latitude) / latitudePerUnit
+  ];
+  const metro = [
+    station,[47,94],[57,99],[85,89],[91,89],
+    mapPoint(2.15030,41.37517), // Espanya
+    mapPoint(2.15988,41.37516), // Poble Sec
+    mapPoint(2.16861,41.37472), // Paral·lel
+    mapPoint(2.1718,41.37445),
+    mapPoint(2.1740,41.37505),
+    campusStation
+  ];
+  const toCampus = [campusStation,[298,126],[294,119],university];
+  // Gym arrival on the grey roof of L'Illa in the 720 × 565 orthophoto.
+  const gym = mapPoint(2.094 + .120 * 253 / 720, 41.421 - .071 * 252 / 565);
+  const toGym = [home,[64,52],[69,47],[67,44],gym];
+  const route = [
+    ['Casa',8,1800,[home]],
+    ['A pie al metro',8,2600,toStation],
+    ['En metro hacia la uni',8,3600,metro],
+    ['A pie a la universidad',9,2300,toCampus],
+    ['Universidad',9,3000,[university]],
+    ['A pie al metro',14,2300,[...toCampus].reverse()],
+    ['En metro hacia casa',14,3600,[...metro].reverse()],
+    ['A pie a casa',15,2600,[...toStation].reverse()],
+    ['Casa',15,5500,[home]],
+    ['A pie al gimnasio',18,3500,toGym],
+    ['Gimnasio',19,3000,[gym]],
+    ['A pie a casa',20,3500,[...toGym].reverse()],
+    ['Casa',21,3200,[home]]
+  ];
+  let leg = 0;
+  let elapsed = 0;
+  let lastFrame;
+  let playing = false;
+  let driveHour = 8;
+  let driveFrame = 0;
+  let comparing = false;
+  let comparisonText = '';
+
+  const mapTexture = document.createElement('canvas');
+  const aerialMap = new Image();
+  aerialMap.src = 'assets/graficos/barcelona-orto-hd.jpg';
+  aerialMap.addEventListener('load', () => {
+    mapTexture.width = aerialMap.naturalWidth;
+    mapTexture.height = aerialMap.naturalHeight;
+    const textureContext = mapTexture.getContext('2d');
+    textureContext.filter = 'saturate(.58) sepia(.17) contrast(1.09) brightness(.89)';
+    textureContext.drawImage(aerialMap, 0, 0);
+    if (!stats.hidden && !comparing) drawDrive(driveHour, elapsed / route[leg][2]);
+  });
+
+  const pedestrianSheet = new Image();
+  pedestrianSheet.src = 'assets/graficos/personaje-rizos.png';
+  pedestrianSheet.addEventListener('load', () => {
+    if (!stats.hidden && !comparing) drawDrive(driveHour, elapsed / route[leg][2]);
+  });
+
+  function drawPedestrian(ctx, phase) {
+    const stride = Math.sin(phase) * 1.65;
+    function facet(color, points) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(...points[0]);
+      for (const point of points.slice(1)) ctx.lineTo(...point);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    facet('#20252666',[[-6,-2],[-2,-3],[4,-2],[6,1],[4,4],[-3,4],[-6,2]]);
+    for (const side of [-1,1]) {
+      const foot = -4.8 + side * stride;
+      const arm = -.7 - side * stride * .7;
+      ctx.save();
+      ctx.scale(1,side);
+      facet('#3c465c',[[foot-1,1],[.2,1],[0,2.4],[foot,2.7],[foot-1.3,2]]);
+      facet('#ddd2b8',[[foot-1.7,1],[foot-.2,.9],[foot+.5,1.8],[foot,2.8],[foot-1.4,2.6]]);
+      facet('#914941',[[arm-1.4,2.2],[arm+1,2.2],[arm+1.9,3.8],[arm-.6,4.2]]);
+      facet('#c77864',[[arm-.6,2.3],[arm+1,2.2],[arm+1.9,3.8],[arm+.25,3.45]]);
+      facet('#d9a876',[[arm+1.4,3.45],[arm+2.35,3.5],[arm+2.4,4.2],[arm+1.45,4.45]]);
+      ctx.restore();
+    }
+
+    facet('#aa554c',[[-3,-2],[-1.2,-2.8],[2,-2.65],[3,-.4],[2.5,2.45],[-1.15,2.8],[-3,1.7]]);
+    facet('#dc8068',[[-1.2,-2.8],[2,-2.65],[3,-.4],[.4,.15],[-1.8,-1.15]]);
+    facet('#c36b59',[[.4,.15],[3,-.4],[2.5,2.45],[-1.15,2.8],[-1.8,1.2]]);
+    facet('#343940',[[-3.4,-1.65],[-1.1,-2.15],[.3,-1.2],[.4,1.15],[-1.25,2.05],[-3.45,1.45]]);
+    facet('#68716c',[[-3.4,-1.65],[-1.1,-2.15],[-.65,-1.2],[-.9,.85],[-3.45,1.45]]);
+    facet('#89877b',[[-2.8,-1.45],[-1.55,-1.66],[-1.35,-1.25],[-2.55,-1.02]]);
+
+    facet('#4b382d',[[1.55,-1.8],[3.1,-2.65],[5.1,-2.2],[6.05,-.8],[5.95,1.1],[4.8,2.5],[2.55,2.3],[1.35,1]]);
+    facet('#76543c',[[1.55,-1.8],[3.1,-2.65],[5.1,-2.2],[4.55,-.4],[2.45,.25]]);
+    facet('#bc8867',[[4.55,-.4],[5.1,-2.2],[6.05,-.8],[5.95,1.1],[4.8,2.5],[4.7,1.25]]);
+    facet('#b97e58',[[5.1,-1.4],[6.05,-.8],[5.95,1.1],[5.3,.65]]);
+    for (const [cx,cy] of [[2.3,-1.65],[3.5,-1.8],[4.5,-1.25],[2.25,0],[3.45,-.35],[2.65,1.35],[4,.95]]) {
+      facet('#211c1b',[[cx-.75,cy-.2],[cx-.28,cy-.8],[cx+.55,cy-.65],
+        [cx+.78,cy+.15],[cx+.28,cy+.7],[cx-.55,cy+.55]]);
+      facet('#47332b',[[cx-.5,cy-.35],[cx-.18,cy-.62],[cx+.36,cy-.43],[cx+.06,cy-.15]]);
+    }
+    ctx.lineWidth = .4;
+    ctx.strokeStyle = '#efd191';
+    for (const side of [-1,1]) {
+      facet('#ad7352',[[4.75,side*1.65],[5.55,side*1.65],[5.55,side*2.35],[4.9,side*2.45]]);
+      ctx.beginPath();
+      ctx.ellipse(5.18,side*2.45,.53,.73,0,0,Math.PI*2);
+      ctx.stroke();
+    }
+  }
+
+  new ResizeObserver(() => {
+    if (!stats.hidden && !comparing) drawDrive(driveHour, elapsed / route[leg][2]);
+  }).observe(drive);
+  function drawMapMarkers(ctx, x, y) {
+    // Mark destinations without painting over their photographed roofs.
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#282622';
+    ctx.fillStyle = '#d5c7aa';
+    if (Math.hypot(university[0]-x, university[1]-y) <= 22) {
+      const [ux,uy] = university;
+      ctx.beginPath();
+      ctx.moveTo(ux-5,uy-10);
+      ctx.lineTo(ux,uy-13);
+      ctx.lineTo(ux+5,uy-10);
+      ctx.lineTo(ux+2.5,uy-8.5);
+      ctx.lineTo(ux+2.5,uy-7);
+      ctx.lineTo(ux,uy-6);
+      ctx.lineTo(ux-2.5,uy-7);
+      ctx.lineTo(ux-2.5,uy-8.5);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+    }
+    for (const [point, isHome] of [[home,true],[gym,false]]) {
+      const [bx,by] = point;
+      if (Math.hypot(bx-x, by-y) > 22) continue;
+      ctx.save();
+      ctx.translate(bx,by-9);
+      ctx.beginPath();
+      if (isHome) {
+        ctx.moveTo(-4,0);
+        ctx.lineTo(0,-4);
+        ctx.lineTo(4,0);
+        ctx.lineTo(3,0);
+        ctx.lineTo(3,3);
+        ctx.lineTo(-3,3);
+        ctx.lineTo(-3,0);
+        ctx.closePath();
+      } else {
+        ctx.rect(-4,-2.5,2,5);
+        ctx.rect(-2,-.7,4,1.4);
+        ctx.rect(2,-2.5,2,5);
+      }
+      ctx.stroke();
+      ctx.fill();
+      if (isHome) { ctx.fillStyle = '#202725'; ctx.fillRect(-1,1,2,2); }
+      ctx.restore();
+    }
+    for (const [mx,my] of [station,campusStation]) {
+      ctx.save();
+      ctx.translate(mx,my-9);
+      ctx.beginPath();
+      ctx.moveTo(0,-5);
+      ctx.lineTo(7,0);
+      ctx.lineTo(0,5);
+      ctx.lineTo(-7,0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+      ctx.fillStyle = '#202725';
+      ctx.font = 'bold 7px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('M',0,0);
+      ctx.restore();
+    }
+  }
+
+  function drawDrive(hour, progress) {
+    if (drive.clientWidth && drive.clientHeight) {
+      const ratio = drive.clientWidth / drive.clientHeight;
+      const width = Math.round(ratio >= 1 ? 720 * ratio : 720);
+      const height = Math.round(ratio >= 1 ? 720 : 720 / ratio);
+      if (drive.width !== width || drive.height !== height) {
+        drive.width = width;
+        drive.height = height;
+      }
+    }
+    const ctx = drive.getContext('2d');
+    const path = route[leg][3];
+    const onMetro = path === metro || path[0] === campusStation && path.at(-1) === station;
+    const distances = path.slice(1).map(([x,y], i) => Math.hypot(x-path[i][0], y-path[i][1]));
+    let distance = Math.min(progress, .99999) * distances.reduce((sum, length) => sum + length, 0);
+    let segment = 0;
+    while (segment < distances.length - 1 && distance >= distances[segment]) {
+      distance -= distances[segment++];
+    }
+    const [x0, y0] = path[segment];
+    const [x1, y1] = path[segment + 1] || [x0, y0];
+    const fraction = distance / (distances[segment] || 1);
+    const x = x0 + (x1 - x0) * fraction;
+    const y = y0 + (y1 - y0) * fraction;
+    const rect = (color, x, y, w, h) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+    ctx.save();
+    const zoom = 1.65 * Math.min(drive.width, drive.height) / 180;
+    ctx.translate(drive.width / 2, drive.height / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-x, -y);
+    rect('#788172', -100, -100, 550, 400);
+    if (aerialMap.naturalWidth) {
+      // Register the orthophoto against Les Corts and Drassanes in scene coordinates.
+      const left = station[0] + (2.094 - 2.13083) / longitudePerUnit;
+      const top = station[1] + (41.38389 - 41.421) / latitudePerUnit;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(mapTexture, left, top, .120 / longitudePerUnit, .071 / latitudePerUnit);
+    }
+    ctx.font = 'bold 4px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff1d8';
+    for (const [name, px, py] of [
+      ['LES CORTS',34,48], ['L’ILLA DIAGONAL',gym[0],gym[1]-13], ['SANTS ESTACIÓ',90,121],
+      ['EIXAMPLE',172,59], ['EL RAVAL',274,105], ['MONTJUÏC',224,187], ['PORT VELL',335,155]
+    ]) ctx.fillText(name,px,py);
+    for (const [px,py] of [[18,138],[53,142],[134,145],[247,146]]) {
+      rect('#7f909c',px,py,8,3);
+      rect('#3f505e',px+3,py,3,3);
+    }
+    rect(hour >= 20 ? '#22234588' : hour >= 17 ? '#c7733e38' : '#ffffff00',-500,-500,1320,1180);
+    ctx.save();
+    drawMapMarkers(ctx,x,y);
+    ctx.restore();
+    ctx.translate(x,y);
+    const heading = path.length > 1 ? Math.atan2(y1-y0,x1-x0) : -Math.PI/2;
+    if (onMetro) {
+      ctx.rotate(heading);
+
+      ctx.save();
+      ctx.scale(.88,.67);
+      rect('#28302b66',-10,-2,21,5);
+      ctx.beginPath();
+      ctx.moveTo(-12,-1.7);
+      ctx.lineTo(-9.8,-4);
+      ctx.lineTo(9.8,-4);
+      ctx.lineTo(12,-1.7);
+      ctx.lineTo(12,1.7);
+      ctx.lineTo(9.8,4);
+      ctx.lineTo(-9.8,4);
+      ctx.lineTo(-12,1.7);
+      ctx.closePath();
+      ctx.fillStyle = '#a4a19a';
+      ctx.fill();
+      ctx.clip();
+
+      // Broad roof and side facets, with the red cab wrapping around the nose.
+      rect('#d5d0c4',-12,-4,24,2.1);
+      rect('#bcb7aa',-12,-1.9,24,3.8);
+      rect('#6e726e',-12,3,24,1);
+      rect('#9e3e32',-11,-3.7,22,.55);
+      rect('#9e3e32',-11,2.65,22,.45);
+      for (const carriage of [-10.5,-4.5,1.5]) {
+        rect('#4e514f',carriage,-2.8,4.7,.8);
+        rect('#434743',carriage,1.95,4.7,.8);
+        rect('#cbc7b9',carriage+2,-2.8,.65,.8);
+        rect('#b4aea2',carriage+2,1.95,.65,.8);
+        rect('#777a73',carriage+1,-.8,2.5,1.6);
+        rect('#a9a69a',carriage+1,-.8,2.5,.4);
+      }
+      rect('#a43e32',7.5,-4,4.5,8);
+      rect('#c15b47',7.5,-4,2,2);
+      ctx.beginPath();
+      ctx.moveTo(9,-2.4);
+      ctx.lineTo(11.25,-1.65);
+      ctx.lineTo(11.25,1.65);
+      ctx.lineTo(9,2.4);
+      ctx.closePath();
+      ctx.fillStyle = '#282c2d';
+      ctx.fill();
+      rect('#8d9692',9.4,-1.3,.55,2.6);
+      rect('#d7ceaa',11.1,-1.5,.7,.65);
+      rect('#d7ceaa',11.1,.85,.7,.65);
+      ctx.restore();
+    } else {
+      const walking = path.length > 1;
+      if (pedestrianSheet.naturalWidth) {
+        const frame = walking ? Math.floor(elapsed / 120) % 6 : 1;
+        const frameStart = Math.round(frame * pedestrianSheet.naturalWidth / 6);
+        const frameWidth = Math.round((frame + 1) * pedestrianSheet.naturalWidth / 6) - frameStart;
+        const height = 17;
+        const width = height * frameWidth / pedestrianSheet.naturalHeight;
+        ctx.scale(Math.cos(heading) < -0.01 ? -1 : 1, 1);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(pedestrianSheet, frameStart, 0,
+          frameWidth, pedestrianSheet.naturalHeight, -width/2,-height+1,width,height);
+      } else {
+        ctx.rotate(heading);
+        drawPedestrian(ctx, walking ? elapsed * Math.PI * 2 / 720 : 0);
+      }
+    }
+    ctx.restore();
+  }
+
+  function renderDrive() {
+    driveTitle.textContent = String(driveHour).padStart(2, '0') + ':00 / ' + route[leg][0];
+    driveSummary.textContent = driveTracks.map((tracks, index) => {
+      let count = 0;
+      let top;
+      for (const track of tracks) {
+        const plays = track.hours[driveHour] || 0;
+        count += plays;
+        if (plays > (top?.hours[driveHour] || 0)) top = track;
+      }
+      const name = index === 0 ? 'YouTube' : 'Spotify';
+      return name + ' ' + count + (top ? ' · ' + (top.artist || top.channel || top.title) : '');
+    }).join(' | ');
+    drawDrive(driveHour, 0);
+  }
+
+  const driveSketch = typeof window.p5 === 'function' ? new window.p5(sketch => {
+    sketch.setup = () => {
+      sketch.noCanvas();
+      if (!playing) sketch.noLoop();
+    };
+    sketch.draw = () => tickDrive(performance.now());
+  }) : null;
+
+  function tickDrive(now) {
+    if (!playing) return;
+    if (lastFrame !== undefined) elapsed += Math.min(100, now - lastFrame);
+    lastFrame = now;
+    if (elapsed >= route[leg][2]) {
+      elapsed -= route[leg][2];
+      leg = (leg + 1) % route.length;
+      driveHour = route[leg][1];
+      renderDrive();
+    }
+    drawDrive(driveHour, elapsed / route[leg][2]);
+    if (!driveSketch) driveFrame = requestAnimationFrame(tickDrive);
+  }
+
+  function setDrivePlaying(value) {
+    cancelAnimationFrame(driveFrame);
+    playing = value;
+    lastFrame = undefined;
+    driveNext.textContent = playing ? 'Pausa' : 'Play';
+    if (driveSketch) {
+      if (playing) driveSketch.loop();
+      else driveSketch.noLoop();
+    } else if (playing) {
+      driveFrame = requestAnimationFrame(tickDrive);
+    }
+  }
+
+  function toggleDriveComparison() {
+    comparing = !comparing;
+    drive.hidden = comparing;
+    driveChart.hidden = !comparing;
+    driveNext.hidden = comparing;
+    driveCompare.setAttribute('aria-pressed', String(comparing));
+    if (comparing) {
+      setDrivePlaying(false);
+      driveTitle.textContent = 'Escuchas por hora';
+      driveSummary.textContent = comparisonText;
+    } else {
+      renderDrive();
+    }
+  }
+
+  let statsZoom;
+  const statsLoading = document.createElement('p');
+  statsLoading.className = 'crt-stats-loading';
+  statsLoading.innerHTML = '<span>loading</span><span class="crt-loading-bars" aria-hidden="true"><i></i><i></i><i></i></span>';
+  statsLoading.setAttribute('role', 'status');
+
+  async function showStats() {
+    const datasets = [records, spotifyHourTracks].map(tracks => {
+      const hours = Array(24).fill(0);
+      for (const track of tracks) {
+        for (const [hour, count] of Object.entries(track.hours)) hours[hour] += count;
+      }
+      const total = hours.reduce((sum, count) => sum + count, 0);
+      return {hours, total, peak: hours.indexOf(Math.max(...hours))};
+    });
+    const shares = datasets.map(({hours, total}) => hours.map(count => total ? count / total : 0));
+    const scale = Math.max(...shares.flat()) || 1;
+    const chart = stats.querySelector('.crt-chart');
+    const names = ['YouTube', 'Spotify'];
+    const summaries = datasets.map(({total, peak}, i) =>
+      names[i] + ' ' + total.toLocaleString('es-ES') + (total ? ' · pico ' + peak + ' h' : '')
+    );
+    chart.setAttribute('aria-label', 'Distribución por hora. ' + summaries.join('. '));
+    chart.replaceChildren(...shares[0].map((share, hour) => {
+      const group = document.createElement('span');
+      group.title = hour + ' h · ' + datasets.map(({hours}, i) => names[i] + ' ' + hours[hour]).join(' · ');
+      for (const value of [share, shares[1][hour]]) {
+        const bar = document.createElement('i');
+        bar.style.height = (100 * value / scale) + '%';
+        group.append(bar);
+      }
+      return group;
+    }));
+    comparisonText = '00–23 h · % por canal | ' + summaries.join(' | ');
+    driveHour = 8;
+    leg = 0;
+    elapsed = 0;
+    if (comparing) toggleDriveComparison();
+    renderDrive();
+    const bounds = screen.getBoundingClientRect();
+    const stageBounds = stage.getBoundingClientRect();
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    stage.inert = true;
+    if (!reducedMotion && bounds.width && bounds.height) {
+      const scale = 1.15 * Math.max(innerWidth / bounds.width, innerHeight / bounds.height);
+      const x = innerWidth / 2 - stageBounds.left - scale * (bounds.left + bounds.width / 2 - stageBounds.left);
+      const y = innerHeight / 2 - stageBounds.top - scale * (bounds.top + bounds.height / 2 - stageBounds.top);
+      screen.append(statsLoading);
+      const zoom = stage.animate([
+        {transformOrigin: '0 0', transform: 'none'},
+        {transformOrigin: '0 0', transform: 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')'}
+      ], {duration: 1600, easing: 'cubic-bezier(.45,.05,.22,1)', fill: 'forwards'});
+      statsZoom = zoom;
+      try {
+        await zoom.finished;
+      } catch {
+        return;
+      }
+    }
+    document.body.append(stats);
+    stats.classList.add('crt-immersive');
+    stats.hidden = false;
+    if (statsZoom) {
+      const zoom = statsZoom;
+      const reveal = stats.animate([{opacity: 0}, {opacity: 1}], {duration: 140});
+      try {
+        await reveal.finished;
+      } catch {
+        return;
+      } finally {
+        zoom.cancel();
+        if (statsZoom === zoom) statsZoom = undefined;
+      }
+    }
+    stopPlayer();
+    playback.hidden = true;
+    statsLoading.remove();
+    setDrivePlaying(!comparing);
+    statsBack.focus({preventScroll: true});
+  }
+
+  function goBack(restoreFocus = true) {
+    statsLoading.remove();
+    statsZoom?.cancel();
+    statsZoom = undefined;
+    stage.inert = false;
+    setDrivePlaying(false);
+    stats.hidden = true;
+    if (stats.classList.contains('crt-immersive')) {
+      for (const animation of stats.getAnimations()) animation.cancel();
+      stats.classList.remove('crt-immersive');
+      screen.append(stats);
+      stage.inert = false;
+    }
+    stopPlayer();
+    playback.hidden = true;
+    menu.hidden = false;
+    if (restoreFocus) choices[selection].focus({preventScroll: true});
+  }
+
+  const now = new Date();
+  hourSelector.value = now.getHours() * 60 + now.getMinutes();
+  let committedHour = now.getHours();
+  updateHour();
+  hourSelector.addEventListener('input', updateHour);
+  let drag = null;
+  function tickHourDrag(now) {
+    if (!drag) return;
+    const outside = drag.x - Math.max(drag.left, Math.min(drag.right, drag.x));
+    const elapsed = Math.min(50, now - drag.lastTime);
+    drag.extra += Math.sign(outside) * Math.min(1, Math.abs(outside) / 80) * elapsed * .36;
+    drag.lastTime = now;
+    const minutes = Math.round(drag.start + (drag.x - drag.origin) * drag.scale + drag.extra);
+    const wrapped = ((minutes % 1440) + 1440) % 1440;
+    if (hourSelector.valueAsNumber !== wrapped) {
+      hourSelector.valueAsNumber = wrapped;
+      updateHour();
+    }
+    drag.frame = requestAnimationFrame(tickHourDrag);
+  }
+  hourSelector.addEventListener('pointerdown', event => {
+    if (drag || event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    hourSelector.focus({preventScroll:true});
+    const {left, right, width} = hourSelector.getBoundingClientRect();
+    const scale = 1439 / Math.max(1, width - 17);
+    const thumbX = left + 8.5 + hourSelector.valueAsNumber / scale;
+    const start = Math.abs(event.clientX - thumbX) <= 9 ? hourSelector.valueAsNumber
+      : Math.max(0, Math.min(1439, Math.round((event.clientX - left - 8.5) * scale)));
+    drag = {id:event.pointerId, left, right, origin:event.clientX, x:event.clientX,
+      start, scale, extra:0, lastTime:performance.now()};
+    hourSelector.setPointerCapture(event.pointerId);
+    tickHourDrag(drag.lastTime);
+  });
+  hourSelector.addEventListener('pointermove', event => {
+    if (drag?.id === event.pointerId) drag.x = event.clientX;
+  });
+  function finishHourDrag(event) {
+    if (drag?.id !== event.pointerId) return;
+    cancelAnimationFrame(drag.frame);
+    if (event.type === 'pointerup') {
+      drag.x = event.clientX;
+      tickHourDrag(performance.now());
+      cancelAnimationFrame(drag.frame);
+    }
+    drag = null;
+    hourSelector.dispatchEvent(new Event('change'));
+  }
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+    hourSelector.addEventListener(type, finishHourDrag);
+  }
+  hourSelector.addEventListener('change', () => {
+    if (!playback.hidden && (selectedHour !== committedHour || player.querySelector('.empty-hour') || !player.childElementCount)) randomTrack();
+    committedHour = selectedHour;
+  });
+
+  choices.forEach((choice, index) => {
+    choice.addEventListener('pointerenter', () => select(index));
+    choice.addEventListener('focus', () => select(index));
+    choice.addEventListener('click', () => { select(index); confirm(); });
+  });
+  for (const action of [back, next]) {
+    action.addEventListener('pointerenter', () => action.focus({preventScroll: true}));
+  }
+  back.addEventListener('click', () => goBack());
+  driveNext.addEventListener('click', () => setDrivePlaying(!playing));
+  driveCompare.addEventListener('click', toggleDriveComparison);
+  statsBack.addEventListener('click', () => goBack());
+  next.addEventListener('click', randomTrack);
+  stage.addEventListener('crt:power', event => {
+    if (!event.detail && (!playback.hidden || !stats.hidden || stage.inert)) goBack(false);
+  });
+  window.addEventListener('keydown', event => {
+    if (event.target === hourSelector || (screen.hidden && stats.hidden) || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    if (!playback.hidden && stats.hidden) {
+      if (event.key === 'Escape') goBack();
+      const direction = {ArrowLeft: back, ArrowUp: back, ArrowRight: next, ArrowDown: next};
+      if (direction[event.key] && !event.target.matches('input, textarea, [contenteditable=true]')) {
+        event.preventDefault();
+        event.stopPropagation();
+        direction[event.key].focus({preventScroll: true});
+      }
+      return;
+    }
+    if (!stats.hidden) {
+      if (event.key === 'Escape') goBack();
+      return;
+    }
+    if (stage.inert) {
+      if (event.key === 'Escape') goBack();
+      return;
+    }
+    if (event.target instanceof HTMLButtonElement && !menu.contains(event.target)) return;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      event.stopPropagation();
+      const step = event.key === 'ArrowUp' ? -1 : 1;
+      const index = (selection + step + choices.length) % choices.length;
+      select(index);
+      choices[index].focus({preventScroll: true});
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      confirm();
+    }
+  }, {capture: true});
+})();

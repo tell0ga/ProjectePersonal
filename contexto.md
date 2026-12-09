@@ -21,3 +21,10 @@
 
 ## Nota
 Actualizar este archivo cuando cambien los objetivos, la estructura o el estado del proyecto.
+
+## Version 2
+- La portada muestra el CRT. La version 1 se puede abrir en v1/.
+
+## 2026-12-09 - Estado de la web del CRT
+- La portada abre el visor 3D. El menú del CRT ofrece YouTube, Spotify y Estadísticas.
+- El recorrido de Estadísticas usa una ortofoto del ICGC, iconos nítidos y un avatar de seis fotogramas. El metro tiene carrocería clara y cabina roja.
