@@ -131,3 +131,67 @@ Historial cronol├│gico del trabajo realizado sobre `tell0ga/ProjectePersonal
 ## 2026-12-09 - Preparación de la versión actual
 - Se preparó el commit de la web del CRT con la ortofoto actual, el avatar animado y el metro redibujado. Se incluyó la versión del tocadiscos en v1/.
 - Se incorporó al registro el historial local desde el 27 de noviembre. Se comprobó la sintaxis de los scripts del CRT y del visor 3D.
+
+## 2026-12-11 - Reloj, música y estadísticas del recorrido
+- Se sincronizó la ruta con un reloj que avanza una hora cada cinco segundos y suma un día al pasar medianoche.
+- Se añadió un panel con el tramo, la plataforma más usada, los recuentos, el artista o canal principal y la pista de la hora. Los datos no incluyen géneros.
+- Se integraron los reproductores de las dos plataformas. Play y Pausa controlan el reloj y el audio.
+- Verificados con Node los ocho tramos, la selección horaria y el cambio de día a los 120 segundos. Queda por comprobar el audio en navegador.
+
+## 2026-12-11 - Iluminacion del mapa por hora
+- El reloj del recorrido controla la iluminacion continua, con noche azul, amanecer calido desde la izquierda y atardecer desde la derecha.
+- Verificadas las transiciones y la continuidad en medianoche con Node.
+
+## 2026-12-11 - Lectura visual del panel
+- Las escuchas por tramo se muestran con barras de YouTube y Spotify, porcentajes y recuentos. El reloj, el tramo y los porcentajes usan la tipografia del menu CRT.
+
+## 2026-12-11 - Panel de estadisticas
+- Se retiro el campo de genero del panel del recorrido.
+
+## 2026-12-11 - Inicio del recorrido
+- Estadisticas inicia el recorrido automaticamente al terminar la transicion de entrada.
+
+## 2026-12-11 - Avatar en las paradas
+- Durante las paradas en casa, la universidad y el gimnasio se ve el icono del lugar. El avatar reaparece en el punto de salida al iniciar la caminata.
+
+## 2026-12-11 - Tarjeta de la cancion
+- Se anadio una tarjeta horizontal con imagen, titulo y artista o canal. Los controles del reproductor quedan en un desplegable.
+
+## 2026-12-11 - Porcentajes por hora
+- Las barras y los recuentos se actualizan con las escuchas de la hora del reloj. Se contrastaron las 24 horas con ambos historiales.
+
+## 2026-12-11 - Ritmo de madrugada
+- De 01:00 a 09:00 cada hora dura dos segundos. El resto del dia mantiene cinco segundos por hora. La vuelta completa dura 96 segundos.
+
+## 2026-12-11 - Horario del itinerario
+- Ida a la uni 09:00-09:30, estancia hasta las 13:30 y regreso hasta las 14:00. Ida al gimnasio 18:00-18:05, estancia hasta las 20:00 y regreso hasta las 20:05. Se uso la misma duracion en ambos sentidos.
+
+## 2026-12-11 - Inicio a las 07:00 y ritmo de los trayectos
+- Estadisticas abre a las 07:00. Cada trayecto de universidad dura 10 segundos reales y cada caminata al gimnasio dura 3 segundos reales, manteniendo las horas de llegada del itinerario.
+
+## 2026-12-11 - Metro mas rapido
+- El metro pasa de aproximadamente 7,7 a 4,6 segundos reales tanto en la ida como en la vuelta. Se mantienen los horarios simulados y el ritmo a pie.
+
+## 2026-12-11 - Estancias mas rapidas
+- Las horas en la universidad y en casa duran dos segundos reales por hora simulada.
+
+## 2026-12-11 - Ampliacion de escuchas de YouTube
+- Se anadieron 33 reproducciones de 31 videos nuevos detectados en el historial completo. Se agruparon por hora de Barcelona. El total que usa la web es de 849 reproducciones de 613 videos.
+
+## 2026-12-11 - Rotacion musical cada tres segundos
+- El mapa selecciona un tema de la hora simulada al inicio de cada intervalo de tres segundos activos. La pausa detiene el intervalo.
+
+## 2026-12-11 - Controles del mapa
+- Volver, Pausa y Comparar usan la tipografia y el estilo del menu CRT. El credito de la ortofoto pasa de la botonera a la documentacion.
+
+## 2026-12-11 - Rotacion musical cada cuatro segundos
+- El intervalo de seleccion musical pasa a cuatro segundos activos por tema. La seleccion sigue la hora simulada.
+
+## 2026-12-11 - Audio independiente de la pausa
+- El reproductor permanece montado con los controles cerrados. Pausa congela el recorrido mientras sigue sonando la pista. Volver y Comparar detienen el audio.
+
+## 2026-12-11 - Audio al abrir el mapa
+- Se retiro el desplegable y el reproductor queda visible desde que aparece el mapa. La carga del audio empieza en la entrada y Pausa sigue afectando solo al recorrido.
+
+## 2026-12-11 - Seleccion musical aleatoria
+- Cada cuatro segundos se sortea un tema entre las escuchas de la hora simulada. Se evita repetir la pista anterior si hay alternativas. Se comprobaron tres resultados iniciales y 70 cambios.

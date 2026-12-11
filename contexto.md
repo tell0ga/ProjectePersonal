@@ -28,3 +28,14 @@ Actualizar este archivo cuando cambien los objetivos, la estructura o el estado 
 ## 2026-12-09 - Estado de la web del CRT
 - La portada abre el visor 3D. El menú del CRT ofrece YouTube, Spotify y Estadísticas.
 - El recorrido de Estadísticas usa una ortofoto del ICGC, iconos nítidos y un avatar de seis fotogramas. El metro tiene carrocería clara y cabina roja.
+
+## 2026-12-11 - Estadísticas por tramo
+El mapa simula días de 24 horas en 120 segundos. Los ocho tramos agrupan las escuchas históricas por franjas horarias del itinerario simulado. Los historiales disponibles indican hora y plataforma, sin género ni lugar de escucha.
+
+Ritmo actual del recorrido: dos segundos por hora entre las 01:00 y las 09:00, cinco segundos por hora el resto del dia. Cada ciclo dura 96 segundos.
+
+Estadisticas abre a las 07:00. Los desplazamientos ralentizan el reloj: cada trayecto de universidad dura 10 segundos reales y cada caminata al gimnasio dura 3 segundos reales.
+
+Mapa del recorrido: [Ortofoto local del ICGC](https://www.icgc.cat/es/Geoinformacion-y-mapas/Datos-y-productos/Imagen/Ortofoto-local), CC BY 4.0, adaptada.
+
+La portada del mapa muestra el reloj del itinerario, la comparacion por hora y una tarjeta musical. El reloj comienza a las 07:00, acelera en casa y en la universidad y se ralentiza durante los trayectos. Se sortea una pista de la hora actual cada cuatro segundos activos. La seleccion de YouTube contiene 849 reproducciones de 613 videos.

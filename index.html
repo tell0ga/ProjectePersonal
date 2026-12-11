@@ -195,12 +195,54 @@
     .crt-immersive:has(.crt-drive:not([hidden])) h2,
     .crt-immersive:has(.crt-drive:not([hidden])) [data-stats-summary] { display:none; }
     .crt-immersive .crt-drive { position:absolute; inset:0; background:#06191d; }
+    .drive-hud {
+      position:absolute; z-index:1; top:max(14px,env(safe-area-inset-top)); left:14px;
+      display:grid; gap:9px; width:min(340px,calc(100% - 28px)); box-sizing:border-box;
+      padding:12px 14px; background:#09282bef; border:1px solid #aac7af70;
+      font:normal 13px/1.35 Consolas,monospace;
+    }
+    .drive-hud output, .drive-hud h3, .drive-share strong {
+      font:900 24px/1 Impact,'Arial Narrow',sans-serif; letter-spacing:-.02em;
+    }
+    .drive-hud output { color:#b6dfbc; font-variant-numeric:tabular-nums; }
+    .drive-hud h3 { margin:0; font-size:clamp(24px,4vw,36px); }
+    .drive-shares { display:grid; gap:9px; }
+    .drive-share { display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:3px 8px; }
+    .drive-share[data-source="youtube"] { --platform-color:#ff8a7a; }
+    .drive-share[data-source="spotify"] { --platform-color:#89e1a3; }
+    .drive-share strong { color:var(--platform-color); }
+    .drive-share small { grid-column:2; justify-self:end; color:#b6dfbc; }
+    .drive-meter { grid-column:1/-1; height:7px; background:#fff2; }
+    .drive-meter div { height:100%; background:var(--platform-color); }
+    .drive-hud dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 10px; margin:0; }
+    .drive-hud dt { color:#b6dfbc; }
+    .drive-hud dd { margin:0; overflow-wrap:anywhere; }
+    .drive-track {
+      display:grid; grid-template-columns:58px minmax(0,1fr); align-items:center; gap:0 12px;
+      padding:8px; background:#243936; border:1px solid #aac7af70; border-radius:5px;
+    }
+    .drive-cover {
+      display:grid; place-items:center; aspect-ratio:1; position:relative; overflow:hidden;
+      border-radius:3px; background:#172a27; color:#b6dfbc; font:24px/1 system-ui,sans-serif;
+    }
+    .drive-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .drive-track p { overflow-wrap:anywhere; }
+    .drive-track [data-drive-song] { font:900 20px/1.05 Impact,'Arial Narrow',sans-serif; }
+    .drive-track [data-drive-artist] { color:#b6dfbc; margin-top:3px; }
+    .drive-audio {
+      position:absolute; z-index:1; right:14px; bottom:max(14px,env(safe-area-inset-bottom));
+      width:200px; max-width:calc(100% - 28px);
+    }
+    .drive-audio iframe { display:block; width:200px; height:200px; border:0; }
+    .drive-audio iframe[src*="spotify"] { height:152px; }
+    @media (max-width:560px) {
+      .drive-hud { gap:5px; font-size:12px; }
+    }
     .crt-immersive:has(.crt-drive:not([hidden])) .crt-stats-controls {
       position:absolute; z-index:1; bottom:max(14px,env(safe-area-inset-bottom)); left:14px; right:14px;
       width:fit-content; max-width:calc(100% - 28px); padding:6px; background:#09282be8;
     }
     .crt-immersive .crt-stats-controls { gap:8px; }
-    .crt-immersive button { padding:8px 14px; }
     .crt-immersive::after {
       content:''; position:absolute; inset:0; pointer-events:none;
       background:repeating-linear-gradient(transparent 0 3px,#0002 3px 4px);
@@ -214,7 +256,16 @@
     .crt-chart i:first-child { background:#ff8a7a; }
     .crt-chart i:last-child { background:#89e1a3; }
     .crt-chart-axis { display:flex; justify-content:space-between; }
-    .crt-stats button { font:inherit; color:inherit; background:#142429; border:1px solid currentColor; padding:3px 6px; cursor:pointer; }
+    .crt-stats-controls button {
+      font:900 clamp(18px,3vw,27px)/1 Impact,'Arial Narrow',sans-serif;
+      letter-spacing:-.02em; text-transform:uppercase; color:#74a8a0;
+      background:transparent; border:0; padding:8px 10px; cursor:pointer;
+    }
+    .crt-stats-controls button:hover, .crt-stats-controls button:focus-visible,
+    .crt-stats-controls button[aria-pressed="true"] {
+      color:#e2ffca; text-shadow:-1px 0 #7de2ff,1px 0 #e6a489,0 0 6px #b6f7c388;
+    }
+    .crt-stats-controls button:focus-visible { outline:1px solid currentColor; outline-offset:-2px; }
     .tv-power {
       position: absolute;
       z-index: 2;
@@ -263,11 +314,26 @@
       <section class="crt-stats" hidden aria-labelledby="crt-stats-title">
         <h2 id="crt-stats-title"></h2>
         <canvas class="crt-drive" width="320" height="180" aria-hidden="true"></canvas>
+        <aside class="drive-hud" aria-label="Estadísticas del tramo">
+          <output data-drive-clock aria-live="off"></output>
+          <h3 data-drive-activity></h3>
+          <div class="drive-shares" data-drive-metrics aria-label="Escuchas por plataforma en esta hora"></div>
+          <dl>
+            <dt>Artista o canal principal</dt><dd data-drive-creator></dd>
+          </dl>
+          <div class="drive-track">
+            <div class="drive-cover" aria-hidden="true">&#9835;<img data-drive-cover alt="" hidden></div>
+            <div>
+              <p data-drive-song></p>
+              <p data-drive-artist></p>
+            </div>
+          </div>
+        </aside>
+        <div class="drive-audio" data-drive-audio hidden></div>
         <div class="crt-chart" role="img" hidden></div>
         <p data-stats-summary aria-live="polite"></p>
         <div class="crt-stats-controls">
           <button type="button" data-stats-back>Volver</button>
-          <a style="color:inherit;align-self:center;font-size:.7em" href="https://www.icgc.cat/es/Geoinformacion-y-mapas/Datos-y-productos/Imagen/Ortofoto-local" target="_blank" rel="noopener">Ortofoto ICGC · CC BY 4.0 · adaptada</a>
           <button type="button" data-drive-next>Play</button>
           <button type="button" data-drive-compare aria-pressed="false">Comparar</button>
         </div>

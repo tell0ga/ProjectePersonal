@@ -380,6 +380,20 @@
   const driveSummary = stats.querySelector('[data-stats-summary]');
   const driveTitle = stats.querySelector('h2');
   const driveTracks = [records, spotifyHourTracks];
+  const platformNames = ['YouTube', 'Spotify'];
+  const driveHud = stats.querySelector('.drive-hud');
+  const driveClock = stats.querySelector('[data-drive-clock]');
+  const driveActivity = stats.querySelector('[data-drive-activity]');
+  const driveMetrics = stats.querySelector('[data-drive-metrics]');
+  const driveSong = stats.querySelector('[data-drive-song]');
+  const driveArtist = stats.querySelector('[data-drive-artist]');
+  const driveCover = stats.querySelector('[data-drive-cover]');
+  const driveAudio = stats.querySelector('[data-drive-audio]');
+  const driveArtwork = new Map();
+  const millisecondsPerHour = 5000;
+  const fastMillisecondsPerHour = 2000;
+  const fastStartHour = 1;
+  const fastEndHour = 9;
   const home = [55,52], station = [40,77], campusStation = [293,131];
   const university = [298,111];
   const toStation = [home,[55,59],[49,64],[38,72],station];
@@ -402,29 +416,107 @@
   // Gym arrival on the grey roof of L'Illa in the 720 × 565 orthophoto.
   const gym = mapPoint(2.094 + .120 * 253 / 720, 41.421 - .071 * 252 / 565);
   const toGym = [home,[64,52],[69,47],[67,44],gym];
+  const universityDeparture = 9;
+  const universityArrival = 9.5;
+  const universityEnd = 13.5;
+  const homeAfterUniversity = 14;
+  const gymDeparture = 18;
+  const gymArrival = gymDeparture + 5 / 60;
+  const gymEnd = 20;
+  const homeAfterGym = gymEnd + 5 / 60;
+  const activities = [
+    ['Yendo a la uni', universityDeparture, universityArrival],
+    ['En la uni', universityArrival, universityEnd],
+    ['Volviendo de la uni', universityEnd, homeAfterUniversity],
+    ['En casa', homeAfterUniversity, gymDeparture],
+    ['Yendo al gimnasio', gymDeparture, gymArrival],
+    ['En el gimnasio', gymArrival, gymEnd],
+    ['Volviendo del gimnasio', gymEnd, homeAfterGym],
+    ['En casa', homeAfterGym, universityDeparture]
+  ].map(([label, start, end]) => ({label, start, end}));
   const route = [
-    ['Casa',8,1800,[home]],
-    ['A pie al metro',8,2600,toStation],
-    ['En metro hacia la uni',8,3600,metro],
-    ['A pie a la universidad',9,2300,toCampus],
-    ['Universidad',9,3000,[university]],
-    ['A pie al metro',14,2300,[...toCampus].reverse()],
-    ['En metro hacia casa',14,3600,[...metro].reverse()],
-    ['A pie a casa',15,2600,[...toStation].reverse()],
-    ['Casa',15,5500,[home]],
-    ['A pie al gimnasio',18,3500,toGym],
-    ['Gimnasio',19,3000,[gym]],
-    ['A pie a casa',20,3500,[...toGym].reverse()],
-    ['Casa',21,3200,[home]]
+    [0, universityDeparture, [home]],
+    [universityDeparture, universityDeparture + 4 / 60, toStation],
+    [universityDeparture + 4 / 60, universityArrival - 3 / 60, metro],
+    [universityArrival - 3 / 60, universityArrival, toCampus],
+    [universityArrival, universityEnd, [university]],
+    [universityEnd, universityEnd + 3 / 60, [...toCampus].reverse()],
+    [universityEnd + 3 / 60, homeAfterUniversity - 4 / 60, [...metro].reverse()],
+    [homeAfterUniversity - 4 / 60, homeAfterUniversity, [...toStation].reverse()],
+    [homeAfterUniversity, gymDeparture, [home]],
+    [gymDeparture, gymArrival, toGym],
+    [gymArrival, gymEnd, [gym]],
+    [gymEnd, homeAfterGym, [...toGym].reverse()],
+    [homeAfterGym, 24, [home]]
   ];
+  const isMetroPath = path => path === metro || path[0] === campusStation && path.at(-1) === station;
+  let millisecondsPerDay = 0;
+  const driveTimeline = route.flatMap(([start, end, path]) => {
+    const boundaries = [start, ...[fastStartHour, fastEndHour].filter(hour => hour > start && hour < end), end];
+    return boundaries.slice(0, -1).map((hour, index) => {
+      const next = boundaries[index + 1];
+      const gymWalk = path.length > 1 && (path[0] === gym || path.at(-1) === gym);
+      const quickStop = path.length === 1 && (path[0] === home || path[0] === university);
+      const earlyMorning = hour >= fastStartHour && hour < fastEndHour;
+      const rate = isMetroPath(path) ? 12000 : gymWalk ? 36000 : path.length > 1 ? 20000
+        : quickStop || earlyMorning ? fastMillisecondsPerHour : millisecondsPerHour;
+      const begins = millisecondsPerDay;
+      millisecondsPerDay += (next - hour) * rate;
+      return {hour, rate, begins, ends: millisecondsPerDay};
+    });
+  });
+  const startHour = 7;
+  const openingSegment = driveTimeline.find(({hour}, index) =>
+    startHour >= hour && (index === driveTimeline.length - 1 || startHour < driveTimeline[index + 1].hour));
+  const openingTime = openingSegment.begins + (startHour - openingSegment.hour) * openingSegment.rate;
+
+  function driveHourAt(time) {
+    const withinDay = time % millisecondsPerDay;
+    const segment = driveTimeline.find(({ends}) => withinDay < ends);
+    return segment.hour + (withinDay - segment.begins) / segment.rate;
+  }
+
+  const hourlyTracks = Array.from({length: 24}, (_, hour) =>
+    driveTracks.map(tracks => tracks.filter(track => track.hours[hour] > 0)
+      .sort((a, b) => b.hours[hour] - a.hours[hour]))
+  );
+  for (const activity of activities) {
+    const creators = new Map();
+    const end = activity.end < activity.start ? activity.end + 24 : activity.end;
+    for (let hour = Math.floor(activity.start); hour < end; hour++) {
+      const hourOfDay = hour % 24;
+      // The history is hourly, so weight partial hours by their overlap with the activity.
+      const shareOfHour = Math.min(end, hour + 1) - Math.max(activity.start, hour);
+      hourlyTracks[hourOfDay].forEach(tracks => {
+        for (const track of tracks) {
+          const count = track.hours[hourOfDay] * shareOfHour;
+          const creator = track.artist || track.channel;
+          if (creator) creators.set(creator, (creators.get(creator) || 0) + count);
+        }
+      });
+    }
+    const creator = [...creators].sort((a, b) => b[1] - a[1])[0];
+    activity.creator = creator?.[0] || 'Sin datos';
+  }
+  let driveTime = openingTime;
   let leg = 0;
   let elapsed = 0;
+  let legStartTime = openingTime;
+  let legProgress = 0;
   let lastFrame;
   let playing = false;
-  let driveHour = 8;
+  let driveClockHour = 0;
   let driveFrame = 0;
   let comparing = false;
   let comparisonText = '';
+  let displayedActivity;
+  let displayedHour = -1;
+  const trackInterval = 4000;
+  let trackSlot = -1;
+  let scheduledTrack;
+  let activeTrack;
+  let audioRequest = 0;
+  let driveSpotify;
 
   const mapTexture = document.createElement('canvas');
   const aerialMap = new Image();
@@ -435,13 +527,13 @@
     const textureContext = mapTexture.getContext('2d');
     textureContext.filter = 'saturate(.58) sepia(.17) contrast(1.09) brightness(.89)';
     textureContext.drawImage(aerialMap, 0, 0);
-    if (!stats.hidden && !comparing) drawDrive(driveHour, elapsed / route[leg][2]);
+    if (!stats.hidden && !comparing) drawDrive(driveClockHour, legProgress);
   });
 
   const pedestrianSheet = new Image();
   pedestrianSheet.src = 'assets/graficos/personaje-rizos.png';
   pedestrianSheet.addEventListener('load', () => {
-    if (!stats.hidden && !comparing) drawDrive(driveHour, elapsed / route[leg][2]);
+    if (!stats.hidden && !comparing) drawDrive(driveClockHour, legProgress);
   });
 
   function drawPedestrian(ctx, phase) {
@@ -496,7 +588,7 @@
   }
 
   new ResizeObserver(() => {
-    if (!stats.hidden && !comparing) drawDrive(driveHour, elapsed / route[leg][2]);
+    if (!stats.hidden && !comparing) drawDrive(driveClockHour, legProgress);
   }).observe(drive);
   function drawMapMarkers(ctx, x, y) {
     // Mark destinations without painting over their photographed roofs.
@@ -564,6 +656,18 @@
     }
   }
 
+  function driveLight(hour) {
+    const fade = (start, end) => {
+      const t = Math.max(0, Math.min(1, (hour - start) / (end - start)));
+      return t * t * (3 - 2 * t);
+    };
+    return {
+      darkness: .64 * (1 - fade(5, 8) + fade(17, 21)),
+      dawn: fade(5, 6.5) - fade(6.5, 8.5),
+      dusk: fade(16.5, 18.5) - fade(18.5, 21)
+    };
+  }
+
   function drawDrive(hour, progress) {
     if (drive.clientWidth && drive.clientHeight) {
       const ratio = drive.clientWidth / drive.clientHeight;
@@ -575,8 +679,8 @@
       }
     }
     const ctx = drive.getContext('2d');
-    const path = route[leg][3];
-    const onMetro = path === metro || path[0] === campusStation && path.at(-1) === station;
+    const path = route[leg][2];
+    const onMetro = isMetroPath(path);
     const distances = path.slice(1).map(([x,y], i) => Math.hypot(x-path[i][0], y-path[i][1]));
     let distance = Math.min(progress, .99999) * distances.reduce((sum, length) => sum + length, 0);
     let segment = 0;
@@ -617,7 +721,17 @@
       rect('#7f909c',px,py,8,3);
       rect('#3f505e',px+3,py,3,3);
     }
-    rect(hour >= 20 ? '#22234588' : hour >= 17 ? '#c7733e38' : '#ffffff00',-500,-500,1320,1180);
+    // Light the map in screen coordinates so the glow stays on the horizon as the camera moves.
+    const {darkness, dawn, dusk} = driveLight(hour);
+    ctx.save();
+    ctx.resetTransform();
+    rect(`rgba(10,18,42,${darkness})`, 0, 0, drive.width, drive.height);
+    const twilight = ctx.createLinearGradient(0, 0, drive.width, 0);
+    twilight.addColorStop(0, `rgba(255,172,105,${.42 * dawn})`);
+    twilight.addColorStop(.5, 'rgba(255,146,78,0)');
+    twilight.addColorStop(1, `rgba(255,125,62,${.5 * dusk})`);
+    rect(twilight, 0, 0, drive.width, drive.height);
+    ctx.restore();
     ctx.save();
     drawMapMarkers(ctx,x,y);
     ctx.restore();
@@ -671,10 +785,9 @@
       rect('#d7ceaa',11.1,-1.5,.7,.65);
       rect('#d7ceaa',11.1,.85,.7,.65);
       ctx.restore();
-    } else {
-      const walking = path.length > 1;
+    } else if (path.length > 1) {
       if (pedestrianSheet.naturalWidth) {
-        const frame = walking ? Math.floor(elapsed / 120) % 6 : 1;
+        const frame = Math.floor(elapsed / 120) % 6;
         const frameStart = Math.round(frame * pedestrianSheet.naturalWidth / 6);
         const frameWidth = Math.round((frame + 1) * pedestrianSheet.naturalWidth / 6) - frameStart;
         const height = 17;
@@ -685,26 +798,160 @@
           frameWidth, pedestrianSheet.naturalHeight, -width/2,-height+1,width,height);
       } else {
         ctx.rotate(heading);
-        drawPedestrian(ctx, walking ? elapsed * Math.PI * 2 / 720 : 0);
+        drawPedestrian(ctx, elapsed * Math.PI * 2 / 720);
       }
     }
     ctx.restore();
   }
 
-  function renderDrive() {
-    driveTitle.textContent = String(driveHour).padStart(2, '0') + ':00 / ' + route[leg][0];
-    driveSummary.textContent = driveTracks.map((tracks, index) => {
-      let count = 0;
-      let top;
-      for (const track of tracks) {
-        const plays = track.hours[driveHour] || 0;
-        count += plays;
-        if (plays > (top?.hours[driveHour] || 0)) top = track;
+  function stopDriveAudio() {
+    audioRequest++;
+    driveSpotify?.destroy();
+    driveSpotify = undefined;
+    activeTrack = undefined;
+    driveAudio.replaceChildren();
+    driveAudio.hidden = true;
+  }
+
+  async function syncDriveAudio() {
+    const {track, source} = scheduledTrack || {};
+    const key = track && source + ':' + track.id;
+    if (!key) {
+      stopDriveAudio();
+      return;
+    }
+    if (activeTrack === key) return;
+    if (source === 1 && driveSpotify) {
+      activeTrack = key;
+      driveSpotify.loadUri('spotify:track:' + track.id);
+      driveSpotify.play();
+      return;
+    }
+    stopDriveAudio();
+    activeTrack = key;
+    driveAudio.hidden = false;
+    const request = audioRequest;
+    if (source === 0) {
+      const frame = document.createElement('iframe');
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(track.id) + '?autoplay=1&playsinline=1';
+      frame.title = track.title;
+      frame.allow = 'autoplay; encrypted-media';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      driveAudio.append(frame);
+      return;
+    }
+    try {
+      const api = await loadSpotify();
+      if (request !== audioRequest) return;
+      const mount = document.createElement('div');
+      driveAudio.append(mount);
+      api.createController(mount, {uri: 'spotify:track:' + track.id, width: '200', height: '152'}, controller => {
+        if (request !== audioRequest) {
+          controller.destroy();
+          return;
+        }
+        driveSpotify = controller;
+        controller.addListener('ready', () => {
+          if (request === audioRequest) controller.play();
+        });
+      });
+    } catch {
+      if (request === audioRequest) {
+        driveAudio.hidden = true;
+        driveArtist.textContent += ' · Audio no disponible';
       }
-      const name = index === 0 ? 'YouTube' : 'Spotify';
-      return name + ' ' + count + (top ? ' · ' + (top.artist || top.channel || top.title) : '');
-    }).join(' | ');
-    drawDrive(driveHour, 0);
+    }
+  }
+
+  async function renderDriveTrack(selection) {
+    const {track, source} = selection || {};
+    driveSong.textContent = track?.title || 'Sin escuchas en esta hora';
+    driveArtist.textContent = track?.artist || track?.channel || '';
+    driveCover.hidden = true;
+    driveCover.removeAttribute('src');
+    if (!track) return;
+    let url = 'https://i.ytimg.com/vi/' + encodeURIComponent(track.id) + '/hqdefault.jpg';
+    if (source === 1) {
+      if (!driveArtwork.has(track.id)) {
+        const trackUrl = 'https://open.spotify.com/track/' + track.id;
+        driveArtwork.set(track.id, fetch('https://open.spotify.com/oembed?url=' + encodeURIComponent(trackUrl))
+          .then(response => response.ok ? response.json() : null)
+          .then(data => data?.thumbnail_url)
+          .catch(() => undefined));
+      }
+      url = await driveArtwork.get(track.id);
+    }
+    if (selection !== scheduledTrack || !url) return;
+    driveCover.onload = () => { if (selection === scheduledTrack) driveCover.hidden = false; };
+    driveCover.onerror = () => { driveCover.hidden = true; };
+    driveCover.src = url;
+  }
+
+  function renderDrive() {
+    const day = Math.floor(driveTime / millisecondsPerDay);
+    const clock = driveHourAt(driveTime);
+    driveClockHour = clock;
+    const driveHour = Math.floor(clock);
+    const minute = Math.floor(clock * 60) % 60;
+    const timeLabel = 'Día ' + (day + 1) + ' · ' + String(driveHour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+    if (driveClock.textContent !== timeLabel) driveClock.textContent = timeLabel;
+    const nextLeg = route.findIndex(([, end]) => clock < end);
+    if (leg !== nextLeg) legStartTime = driveTime;
+    leg = nextLeg;
+    const [start, end] = route[leg];
+    elapsed = driveTime - legStartTime;
+    legProgress = (clock - start) / (end - start);
+    const activity = activities.find(({start, end}) =>
+      start < end ? clock >= start && clock < end : clock >= start || clock < end);
+    if (displayedActivity !== activity) {
+      displayedActivity = activity;
+      driveActivity.textContent = activity.label;
+      stats.querySelector('[data-drive-creator]').textContent = activity.creator;
+    }
+    if (displayedHour !== driveHour) {
+      displayedHour = driveHour;
+      const tracksThisHour = hourlyTracks[driveHour];
+      const counts = tracksThisHour.map(tracks => tracks.reduce((sum, track) => sum + track.hours[driveHour], 0));
+      const total = counts[0] + counts[1];
+      const youtubePercent = total ? Math.round(100 * counts[0] / total) : 0;
+      const percentages = [youtubePercent, total ? 100 - youtubePercent : 0];
+      driveMetrics.replaceChildren(...counts.map((count, index) => {
+        const percent = percentages[index];
+        const row = document.createElement('div');
+        row.className = 'drive-share';
+        row.dataset.source = platformNames[index].toLowerCase();
+        const label = document.createElement('span');
+        label.textContent = platformNames[index];
+        const value = document.createElement('strong');
+        value.textContent = percent + '%';
+        const meter = document.createElement('div');
+        meter.className = 'drive-meter';
+        meter.setAttribute('aria-hidden', 'true');
+        const fill = document.createElement('div');
+        fill.style.width = percent + '%';
+        meter.append(fill);
+        const plays = document.createElement('small');
+        plays.textContent = count.toLocaleString('es-ES') + ' escuchas';
+        row.append(label, value, meter, plays);
+        return row;
+      }));
+    }
+    const currentSlot = Math.floor((driveTime - openingTime) / trackInterval);
+    if (trackSlot !== currentSlot) {
+      trackSlot = currentSlot;
+      const candidates = hourlyTracks[driveHour].flatMap((tracks, source) =>
+        tracks.map(track => ({track, source})));
+      const alternatives = candidates.filter(({track, source}) =>
+        track.id !== scheduledTrack?.track.id || source !== scheduledTrack?.source);
+      const pool = alternatives.length ? alternatives : candidates;
+      const next = pool[Math.floor(Math.random() * pool.length)];
+      if (trackSlot === 0 || next?.track.id !== scheduledTrack?.track.id || next?.source !== scheduledTrack?.source) {
+        scheduledTrack = next;
+        renderDriveTrack(scheduledTrack);
+        if (playing) syncDriveAudio();
+      }
+    }
+    drawDrive(driveClockHour, legProgress);
   }
 
   const driveSketch = typeof window.p5 === 'function' ? new window.p5(sketch => {
@@ -717,15 +964,9 @@
 
   function tickDrive(now) {
     if (!playing) return;
-    if (lastFrame !== undefined) elapsed += Math.min(100, now - lastFrame);
+    if (lastFrame !== undefined) driveTime += now - lastFrame;
     lastFrame = now;
-    if (elapsed >= route[leg][2]) {
-      elapsed -= route[leg][2];
-      leg = (leg + 1) % route.length;
-      driveHour = route[leg][1];
-      renderDrive();
-    }
-    drawDrive(driveHour, elapsed / route[leg][2]);
+    renderDrive();
     if (!driveSketch) driveFrame = requestAnimationFrame(tickDrive);
   }
 
@@ -734,6 +975,7 @@
     playing = value;
     lastFrame = undefined;
     driveNext.textContent = playing ? 'Pausa' : 'Play';
+    if (playing) syncDriveAudio();
     if (driveSketch) {
       if (playing) driveSketch.loop();
       else driveSketch.noLoop();
@@ -745,14 +987,17 @@
   function toggleDriveComparison() {
     comparing = !comparing;
     drive.hidden = comparing;
+    driveHud.hidden = comparing;
     driveChart.hidden = !comparing;
     driveNext.hidden = comparing;
     driveCompare.setAttribute('aria-pressed', String(comparing));
     if (comparing) {
       setDrivePlaying(false);
+      stopDriveAudio();
       driveTitle.textContent = 'Escuchas por hora';
       driveSummary.textContent = comparisonText;
     } else {
+      driveTitle.textContent = 'Recorrido de un día';
       renderDrive();
     }
   }
@@ -791,9 +1036,12 @@
       return group;
     }));
     comparisonText = '00–23 h · % por canal | ' + summaries.join(' | ');
-    driveHour = 8;
-    leg = 0;
-    elapsed = 0;
+    driveTime = openingTime;
+    legStartTime = openingTime;
+    displayedHour = -1;
+    trackSlot = -1;
+    scheduledTrack = undefined;
+    driveTitle.textContent = 'Recorrido de un día';
     if (comparing) toggleDriveComparison();
     renderDrive();
     const bounds = screen.getBoundingClientRect();
@@ -819,6 +1067,7 @@
     document.body.append(stats);
     stats.classList.add('crt-immersive');
     stats.hidden = false;
+    syncDriveAudio();
     if (statsZoom) {
       const zoom = statsZoom;
       const reveal = stats.animate([{opacity: 0}, {opacity: 1}], {duration: 140});
@@ -834,7 +1083,8 @@
     stopPlayer();
     playback.hidden = true;
     statsLoading.remove();
-    setDrivePlaying(!comparing);
+    renderDrive();
+    setDrivePlaying(true);
     statsBack.focus({preventScroll: true});
   }
 
@@ -844,6 +1094,7 @@
     statsZoom = undefined;
     stage.inert = false;
     setDrivePlaying(false);
+    stopDriveAudio();
     stats.hidden = true;
     if (stats.classList.contains('crt-immersive')) {
       for (const animation of stats.getAnimations()) animation.cancel();
