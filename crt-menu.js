@@ -160,12 +160,13 @@
     selectedHour = Math.floor(clock);
     const time = String(selectedHour).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
     hourOutput.value = time;
+    hourSelector.style.setProperty('--hour-progress', (100 * minutes / Number(hourSelector.max)) + '%');
     stage.dispatchEvent(new Event('crt:time'));
     hourSelector.setAttribute('aria-valuetext', time);
     const daylight = clock >= 6 && clock < 18;
     const phase = ((clock + (daylight ? 18 : 6)) % 24) / 12;
     const altitude = Math.sin(Math.PI * phase);
-    paintSky(clock, daylight, phase, altitude);
+    if (sky.clientWidth) paintSky(clock, daylight, phase, altitude);
     const hue = (clock < 12 ? 26 : 12) + (clock < 12 ? 29 : 43) * altitude;
     stage.querySelector('.crt-model').style.filter = daylight
       ? `drop-shadow(${(0.5 - phase) * 18}px 3px 10px hsl(${hue} 80% 57% / .23))`
@@ -383,7 +384,12 @@
   const platformNames = ['YouTube', 'Spotify'];
   const driveHud = stats.querySelector('.drive-hud');
   const driveClock = stats.querySelector('[data-drive-clock]');
-  const driveActivity = stats.querySelector('[data-drive-activity]');
+  const driveTimelineControls = stats.querySelector('[data-drive-timeline]');
+  const driveSlider = stats.querySelector('#drive-time');
+  const driveHourRange = stats.querySelector('[data-drive-hour-range]');
+  const driveCreator = stats.querySelector('[data-drive-creator]');
+  const driveGenre = stats.querySelector('[data-drive-genre]');
+  const driveTrackCard = stats.querySelector('[data-drive-track]');
   const driveMetrics = stats.querySelector('[data-drive-metrics]');
   const driveSong = stats.querySelector('[data-drive-song]');
   const driveArtist = stats.querySelector('[data-drive-artist]');
@@ -424,16 +430,6 @@
   const gymArrival = gymDeparture + 5 / 60;
   const gymEnd = 20;
   const homeAfterGym = gymEnd + 5 / 60;
-  const activities = [
-    ['Yendo a la uni', universityDeparture, universityArrival],
-    ['En la uni', universityArrival, universityEnd],
-    ['Volviendo de la uni', universityEnd, homeAfterUniversity],
-    ['En casa', homeAfterUniversity, gymDeparture],
-    ['Yendo al gimnasio', gymDeparture, gymArrival],
-    ['En el gimnasio', gymArrival, gymEnd],
-    ['Volviendo del gimnasio', gymEnd, homeAfterGym],
-    ['En casa', homeAfterGym, universityDeparture]
-  ].map(([label, start, end]) => ({label, start, end}));
   const route = [
     [0, universityDeparture, [home]],
     [universityDeparture, universityDeparture + 4 / 60, toStation],
@@ -466,9 +462,12 @@
     });
   });
   const startHour = 7;
-  const openingSegment = driveTimeline.find(({hour}, index) =>
-    startHour >= hour && (index === driveTimeline.length - 1 || startHour < driveTimeline[index + 1].hour));
-  const openingTime = openingSegment.begins + (startHour - openingSegment.hour) * openingSegment.rate;
+  function driveTimeAt(hour) {
+    const segment = driveTimeline.findLast(entry => entry.hour <= hour);
+    return segment.begins + (hour - segment.hour) * segment.rate;
+  }
+
+  const openingTime = driveTimeAt(startHour);
 
   function driveHourAt(time) {
     const withinDay = time % millisecondsPerDay;
@@ -476,28 +475,34 @@
     return segment.hour + (withinDay - segment.begins) / segment.rate;
   }
 
+  // Editorial estimates based on the creator's usual genre. Unrecognized creators stay unclassified.
+  const creatorsByGenre = {
+    'Rap / trap': 'Cruzzi|Cruz Cafuné|YSY A|Enry-K|Eladio Carrion|Eladio Carrión|Duki|Paco Amoroso|Kidd Keo|LEÏTI|Milo J|50 Cent|Delaossa|Drake|ABHIR|Locoplaya|Alemán|Trueno|Kanye West|S Moreno|Yung Beef|Oney1|Elio Toffana|Fntxy|2Pac|l0rna|Bhavi|Esbabyface|WEST DUBAI|PXXR GVNG|Munic HB|Eminem|Space Hammu|DMX|The Notorious B.I.G.|Pablo Chill-E|Wildchild|Gera MX|Sainté|Skepta|Ben Yart|Beny Jr|Central Cee|Dave|Kendrick Lamar|Mac Miller|J. Cole|Future|Travis Scott|Juicy Bae|8belial|Ladof|S.Gere|Xiyo',
+    'Reguetón / pop urbano': 'Bad Bunny|Lucho RK|Mora|Quevedo|La Pantera|CA7RIEL & Paco Amoroso|ca7rielypacoVEVO|Aissa|Arcángel|Maikel Delacalle|Feid|Alvaro Diaz|Rauw Alejandro|Ovi|Daddy Yankee|Don Patricio|Tainy|J Balvin|Karol G|Anuel AA|Myke Towers|Jhayco|Nicky Jam|Dei V|Omar Courtz',
+    'R&B / soul': 'D.Valentino|Rels B|James Brown|Ray Charles|Thee Sacred Souls|DaptoneRecords|The Emotions|Gladys Knight & The Pips|SZA|Frank Ocean|Brent Faiyaz|D’Angelo',
+    'Electrónica / house': 'Fred again..|Fred again . .|Chloé Caillet|Andronicus|Prospa|Mochakk|Daft Punk|Disclosure|Bicep|Overmono|Four Tet|Jamie xx|Kaytranada|Peggy Gou|DJ Seinfeld|LEONA Music Italy|CRIS DJ MUSICA',
+    'Pop alternativo': 'rusowsky|DELLAFUENTE|C. Tangana|Abrildefresa|Ralphie Choo|Judeline|Sen Senra|Rosalía|Nathy Peluso',
+    'Regional mexicano': 'Natanael Cano|Peso Pluma|Junior H|Fuerza Regida'
+  };
+  const normalizeCreator = name => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const genreByCreator = new Map(Object.entries(creatorsByGenre).flatMap(([genre, names]) =>
+    names.split('|').map(name => [normalizeCreator(name), genre])
+  ));
+  function estimateGenre(track) {
+    if (track.genre?.trim()) return track.genre.trim();
+    const explicit = [
+      [/\b(?:deep house|techno|drum and bass|garage house)\b/i, 'Electrónica / house'],
+      [/\b(?:freestyle|cypher|boom bap|trap type beat)\b/i, 'Rap / trap'],
+      [/\b(?:salsa colombiana|salsa brava)\b/i, 'Salsa']
+    ];
+    const tagged = explicit.find(([pattern]) => pattern.test(track.title));
+    return tagged?.[1] || genreByCreator.get(normalizeCreator(track.artist || track.channel || ''));
+  }
+
   const hourlyTracks = Array.from({length: 24}, (_, hour) =>
     driveTracks.map(tracks => tracks.filter(track => track.hours[hour] > 0)
       .sort((a, b) => b.hours[hour] - a.hours[hour]))
   );
-  for (const activity of activities) {
-    const creators = new Map();
-    const end = activity.end < activity.start ? activity.end + 24 : activity.end;
-    for (let hour = Math.floor(activity.start); hour < end; hour++) {
-      const hourOfDay = hour % 24;
-      // The history is hourly, so weight partial hours by their overlap with the activity.
-      const shareOfHour = Math.min(end, hour + 1) - Math.max(activity.start, hour);
-      hourlyTracks[hourOfDay].forEach(tracks => {
-        for (const track of tracks) {
-          const count = track.hours[hourOfDay] * shareOfHour;
-          const creator = track.artist || track.channel;
-          if (creator) creators.set(creator, (creators.get(creator) || 0) + count);
-        }
-      });
-    }
-    const creator = [...creators].sort((a, b) => b[1] - a[1])[0];
-    activity.creator = creator?.[0] || 'Sin datos';
-  }
   let driveTime = openingTime;
   let leg = 0;
   let elapsed = 0;
@@ -509,7 +514,6 @@
   let driveFrame = 0;
   let comparing = false;
   let comparisonText = '';
-  let displayedActivity;
   let displayedHour = -1;
   const trackInterval = 4000;
   let trackSlot = -1;
@@ -662,8 +666,9 @@
       return t * t * (3 - 2 * t);
     };
     return {
-      darkness: .64 * (1 - fade(5, 8) + fade(17, 21)),
-      dawn: fade(5, 6.5) - fade(6.5, 8.5),
+      night: 1 - fade(5, 8) + fade(18, 21),
+      day: fade(7, 10) - fade(16, 19.5),
+      dawn: fade(5, 6.75) - fade(6.75, 9),
       dusk: fade(16.5, 18.5) - fade(18.5, 21)
     };
   }
@@ -721,16 +726,35 @@
       rect('#7f909c',px,py,8,3);
       rect('#3f505e',px+3,py,3,3);
     }
-    // Light the map in screen coordinates so the glow stays on the horizon as the camera moves.
-    const {darkness, dawn, dusk} = driveLight(hour);
+    const {night, day, dawn, dusk} = driveLight(hour);
     ctx.save();
     ctx.resetTransform();
-    rect(`rgba(10,18,42,${darkness})`, 0, 0, drive.width, drive.height);
-    const twilight = ctx.createLinearGradient(0, 0, drive.width, 0);
-    twilight.addColorStop(0, `rgba(255,172,105,${.42 * dawn})`);
-    twilight.addColorStop(.5, 'rgba(255,146,78,0)');
-    twilight.addColorStop(1, `rgba(255,125,62,${.5 * dusk})`);
-    rect(twilight, 0, 0, drive.width, drive.height);
+    const {width, height} = drive;
+    rect(`rgba(8,15,37,${.57 * night})`, 0, 0, width, height);
+
+    const spread = Math.max(width, height);
+    const lights = [
+      [.52, .33, .85, '255,248,221', .2 * day],
+      [.03, .32, .76, '255,189,135', .54 * dawn],
+      [.97, .38, .78, '255,129,69', .59 * dusk],
+      [.68, .14, .7, '117,158,225', .19 * night]
+    ];
+    ctx.globalCompositeOperation = 'screen';
+    for (const [lightX, lightY, radius, color, strength] of lights) {
+      if (!strength) continue;
+      const light = ctx.createRadialGradient(width * lightX, height * lightY, 0,
+        width * lightX, height * lightY, spread * radius);
+      light.addColorStop(0, `rgba(${color},${strength})`);
+      light.addColorStop(.48, `rgba(${color},${strength * .48})`);
+      light.addColorStop(1, `rgba(${color},0)`);
+      rect(light, 0, 0, width, height);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    const edge = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * .24,
+      width / 2, height / 2, Math.hypot(width, height) / 2);
+    edge.addColorStop(0, 'rgba(11,17,36,0)');
+    edge.addColorStop(1, `rgba(11,17,36,${.10 + .29 * night + .08 * dusk})`);
+    rect(edge, 0, 0, width, height);
     ctx.restore();
     ctx.save();
     drawMapMarkers(ctx,x,y);
@@ -887,30 +911,43 @@
     driveCover.src = url;
   }
 
-  function renderDrive() {
-    const day = Math.floor(driveTime / millisecondsPerDay);
+  function renderDrive({preview = false} = {}) {
     const clock = driveHourAt(driveTime);
     driveClockHour = clock;
     const driveHour = Math.floor(clock);
-    const minute = Math.floor(clock * 60) % 60;
-    const timeLabel = 'Día ' + (day + 1) + ' · ' + String(driveHour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
-    if (driveClock.textContent !== timeLabel) driveClock.textContent = timeLabel;
+    const minuteOfDay = Math.min(1439, Math.floor(clock * 60 + 1e-8));
+    const minute = minuteOfDay % 60;
+    const timeLabel = String(driveHour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+    if (driveClock.textContent !== timeLabel) {
+      driveClock.textContent = timeLabel;
+      driveSlider.value = minuteOfDay;
+      driveSlider.setAttribute('aria-valuetext', timeLabel);
+    }
     const nextLeg = route.findIndex(([, end]) => clock < end);
     if (leg !== nextLeg) legStartTime = driveTime;
     leg = nextLeg;
     const [start, end] = route[leg];
     elapsed = driveTime - legStartTime;
     legProgress = (clock - start) / (end - start);
-    const activity = activities.find(({start, end}) =>
-      start < end ? clock >= start && clock < end : clock >= start || clock < end);
-    if (displayedActivity !== activity) {
-      displayedActivity = activity;
-      driveActivity.textContent = activity.label;
-      stats.querySelector('[data-drive-creator]').textContent = activity.creator;
-    }
     if (displayedHour !== driveHour) {
       displayedHour = driveHour;
       const tracksThisHour = hourlyTracks[driveHour];
+      const creators = new Map();
+      const genres = new Map();
+      for (const track of tracksThisHour.flat()) {
+        const name = track.artist || track.channel;
+        const count = track.hours[driveHour];
+        if (name) creators.set(name, (creators.get(name) || 0) + count);
+        const genre = estimateGenre(track);
+        if (genre) genres.set(genre, (genres.get(genre) || 0) + count);
+      }
+      const top = [...creators].sort((a, b) => b[1] - a[1])[0];
+      const topGenre = [...genres].sort((a, b) => b[1] - a[1])[0];
+      driveGenre.textContent = topGenre?.[0] || 'Sin datos';
+      const from = String(driveHour).padStart(2, '0');
+      const to = String((driveHour + 1) % 24).padStart(2, '0');
+      driveHourRange.textContent = from + ':00–' + to + ':00';
+      driveCreator.textContent = top ? 'Artista top: ' + top[0] : 'Sin escuchas';
       const counts = tracksThisHour.map(tracks => tracks.reduce((sum, track) => sum + track.hours[driveHour], 0));
       const total = counts[0] + counts[1];
       const youtubePercent = total ? Math.round(100 * counts[0] / total) : 0;
@@ -937,7 +974,7 @@
       }));
     }
     const currentSlot = Math.floor((driveTime - openingTime) / trackInterval);
-    if (trackSlot !== currentSlot) {
+    if (!preview && trackSlot !== currentSlot) {
       trackSlot = currentSlot;
       const candidates = hourlyTracks[driveHour].flatMap((tracks, source) =>
         tracks.map(track => ({track, source})));
@@ -964,9 +1001,13 @@
 
   function tickDrive(now) {
     if (!playing) return;
-    if (lastFrame !== undefined) driveTime += now - lastFrame;
-    lastFrame = now;
-    renderDrive();
+    if (driveSlider.matches(':active')) {
+      lastFrame = undefined;
+    } else {
+      if (lastFrame !== undefined) driveTime += now - lastFrame;
+      lastFrame = now;
+      renderDrive();
+    }
     if (!driveSketch) driveFrame = requestAnimationFrame(tickDrive);
   }
 
@@ -975,6 +1016,7 @@
     playing = value;
     lastFrame = undefined;
     driveNext.textContent = playing ? 'Pausa' : 'Play';
+    driveNext.setAttribute('aria-label', playing ? 'Pausar recorrido' : 'Reproducir recorrido');
     if (playing) syncDriveAudio();
     if (driveSketch) {
       if (playing) driveSketch.loop();
@@ -988,8 +1030,9 @@
     comparing = !comparing;
     drive.hidden = comparing;
     driveHud.hidden = comparing;
+    driveTrackCard.hidden = comparing;
     driveChart.hidden = !comparing;
-    driveNext.hidden = comparing;
+    driveTimelineControls.hidden = comparing;
     driveCompare.setAttribute('aria-pressed', String(comparing));
     if (comparing) {
       setDrivePlaying(false);
@@ -1174,6 +1217,20 @@
   }
   back.addEventListener('click', () => goBack());
   driveNext.addEventListener('click', () => setDrivePlaying(!playing));
+  function seekDrive(preview) {
+    const day = Math.floor(driveTime / millisecondsPerDay);
+    driveTime = day * millisecondsPerDay + driveTimeAt(Number(driveSlider.value) / 60);
+    legStartTime = driveTime;
+    lastFrame = undefined;
+    if (!preview) {
+      trackSlot = null;
+      if (!playing) stopDriveAudio();
+    }
+    renderDrive({preview});
+  }
+
+  driveSlider.addEventListener('input', () => seekDrive(true));
+  driveSlider.addEventListener('change', () => seekDrive(false));
   driveCompare.addEventListener('click', toggleDriveComparison);
   statsBack.addEventListener('click', () => goBack());
   next.addEventListener('click', randomTrack);

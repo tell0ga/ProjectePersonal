@@ -260,7 +260,7 @@ async function loadModel() {
     gl.viewport(0, 0, width, height);
     const [ct, st, cp, sp] = [Math.cos(turn), Math.sin(turn), Math.cos(tilt), Math.sin(tilt)];
     const framingLimit = Math.min(width / maxX, height / maxY);
-    const baseFit = powerOnView ? framingLimit * .88 : Math.min(2.22 * Math.min(width * .92, height * .78, 540 * ratio), framingLimit * .94);
+    const baseFit = powerOnView ? framingLimit * .98 : Math.min(2.22 * Math.min(width * .92, height * .78, 540 * ratio), framingLimit * .94);
     const normalFit = Math.min(baseFit * zoom, framingLimit * 1.55);
     let fit = normalFit;
     let frameX = 0;

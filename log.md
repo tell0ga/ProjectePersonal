@@ -195,3 +195,30 @@ Historial cronol├│gico del trabajo realizado sobre `tell0ga/ProjectePersonal
 
 ## 2026-12-11 - Seleccion musical aleatoria
 - Cada cuatro segundos se sortea un tema entre las escuchas de la hora simulada. Se evita repetir la pista anterior si hay alternativas. Se comprobaron tres resultados iniciales y 70 cambios.
+
+## 2026-12-11 - Portada blanca y selector de hora
+- En local se recupero el fondo blanco del CRT y se simplifico el selector: barra fina, progreso monocromo y hora visible con tipografia de sistema.
+
+## 2026-12-11 - Encuadre inicial del CRT
+- En local se amplio el encuadre frontal inicial de la tele del 88 al 98 por ciento del limite de ajuste.
+
+## 2026-12-11 - Selector de hora inspirado en macOS
+- En local se ajusto el selector con tipografia de sistema, panel gris claro, progreso azul y tirador blanco.
+
+## 2026-12-16 - Linea de tiempo del mapa
+- Se anadio una barra centrada con la hora, salto por minuto y Play/Pausa. Se verificaron los 1440 minutos del dia frente a las distintas velocidades del recorrido.
+
+## 2026-12-16 - Hora en el mapa
+- La linea de tiempo muestra solo la hora, sin numerar los dias.
+
+## 2026-12-16 - Artista por hora
+- El panel superior muestra la franja, el artista o canal con mas escuchas en esa hora y las barras de YouTube y Spotify. La ficha de la cancion pasa junto a la linea de tiempo.
+
+## 2026-12-16 - Iluminacion del mapa
+- Se ajustaron los cuatro momentos del dia con luz radial direccional, matiz nocturno frio y sombra en los bordes. Se verificaron los picos de luz y el paso por medianoche.
+
+## 2026-12-16 - Genero por hora
+- El panel incluye el genero con mas escuchas cuando hay etiquetas. Los historiales actuales no incluyen genero y el panel indica Sin datos.
+
+## 2026-12-16 - Generos estimados
+- Se anadio una clasificacion aproximada por artista y por etiquetas explicitas del titulo. El mapa muestra el genero con mas reproducciones clasificadas en cada hora.

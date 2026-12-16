@@ -80,17 +80,34 @@
     .crt-playback[data-platform="youtube"] h2 { display: none; }
     .horizon { position:absolute; inset:0 0 32%; overflow:hidden; border-bottom:1px solid rgb(124 129 146 / 20%); pointer-events:none }
     .pixel-sky { display:block; width:100%; height:100%; image-rendering:pixelated }
-    .crt-viewer { background:
-      radial-gradient(ellipse 64% 29% at var(--glow-x,50%) 67%, rgb(255 188 99 / var(--twilight,0)), transparent 81%),
-      linear-gradient(to bottom, var(--sky-top,#fff) 0%, color-mix(in oklab,var(--sky-top,#fff) 72%,var(--sky-edge,#fff)) 38%, var(--sky-edge,#fff) 68%, var(--sky-floor,#fff) 100%); }
-    .hour-control { color:var(--clock-ink,#222) }
+    .crt-viewer { background:#fff; }
     .crt-model { position:relative }
-    .hour-control { position:absolute; right:clamp(16px,4vw,60px); bottom:max(20px,env(safe-area-inset-bottom)); width:min(235px,50vw); display:grid; gap:6px; font:13px Consolas,monospace; text-align:center }
-    .hour-control input { appearance:none; width:100%; height:28px; margin:0; background:transparent; cursor:ew-resize; touch-action:none; user-select:none }
-    .hour-control input::-webkit-slider-runnable-track { height:9px; border-radius:7px; background:linear-gradient(90deg,#505875,#e7ae89,#efd67a,#e4a085,#505875) }
-    .hour-control input::-moz-range-track { height:9px; border-radius:7px; background:linear-gradient(90deg,#505875,#e7ae89,#efd67a,#e4a085,#505875) }
-    .hour-control input::-webkit-slider-thumb { appearance:none; width:19px; height:19px; margin-top:-5px; border:2px solid #333; border-radius:50%; background:white }
-    .hour-control input::-moz-range-thumb { width:16px; height:16px; border:2px solid #333; border-radius:50%; background:white }
+    .hour-control {
+      position:absolute; right:clamp(16px,4vw,60px); bottom:max(20px,env(safe-area-inset-bottom));
+      box-sizing:border-box; width:min(280px,calc(100vw - 32px)); display:grid; gap:5px;
+      padding:11px 16px 8px; border:1px solid #e8e8ed; border-radius:17px;
+      background:#f7f7f9; box-shadow:0 3px 12px #1d1d1f0a;
+      color:#1d1d1f; font:500 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      letter-spacing:-.01em;
+    }
+    .hour-control-label { display:flex; justify-content:center; align-items:baseline; gap:9px; }
+    .hour-control output { color:#616167; font-size:12px; font-variant-numeric:tabular-nums; }
+    .hour-control input {
+      appearance:none; width:100%; height:24px; margin:0; background:transparent;
+      cursor:ew-resize; touch-action:none; user-select:none;
+      --hour-track:linear-gradient(to right,#007aff var(--hour-progress,0%),#d9d9df var(--hour-progress,0%));
+    }
+    .hour-control input::-webkit-slider-runnable-track { height:4px; border-radius:4px; background:var(--hour-track); }
+    .hour-control input::-moz-range-track { height:4px; border-radius:4px; background:var(--hour-track); }
+    .hour-control input::-webkit-slider-thumb {
+      appearance:none; width:16px; height:16px; margin-top:-6px;
+      border:1px solid #00000014; border-radius:50%; background:#fff; box-shadow:0 1px 5px #0003;
+    }
+    .hour-control input::-moz-range-thumb {
+      width:14px; height:14px; border:1px solid #00000014;
+      border-radius:50%; background:#fff; box-shadow:0 1px 5px #0003;
+    }
+    .hour-control input:focus-visible { outline:2px solid #007aff; outline-offset:3px; border-radius:8px; }
     .empty-hour { margin: 0; padding: 12px; text-align: center; }
     .crt-interface { background:#09282b; color:#cef2d3; border-radius:4% / 6% }
     .crt-interface::after { z-index:3; background:radial-gradient(ellipse at center, transparent 55%, #02141b88 110%),repeating-linear-gradient(90deg,#4ff1 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,transparent 0 2px,#00191e33 2px 3px) }
@@ -201,10 +218,10 @@
       padding:12px 14px; background:#09282bef; border:1px solid #aac7af70;
       font:normal 13px/1.35 Consolas,monospace;
     }
-    .drive-hud output, .drive-hud h3, .drive-share strong {
+    .drive-hud [data-drive-hour-range], .drive-hud h3, .drive-share strong {
       font:900 24px/1 Impact,'Arial Narrow',sans-serif; letter-spacing:-.02em;
     }
-    .drive-hud output { color:#b6dfbc; font-variant-numeric:tabular-nums; }
+    .drive-hud [data-drive-hour-range] { color:#b6dfbc; font-variant-numeric:tabular-nums; }
     .drive-hud h3 { margin:0; font-size:clamp(24px,4vw,36px); }
     .drive-shares { display:grid; gap:9px; }
     .drive-share { display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:3px 8px; }
@@ -214,10 +231,9 @@
     .drive-share small { grid-column:2; justify-self:end; color:#b6dfbc; }
     .drive-meter { grid-column:1/-1; height:7px; background:#fff2; }
     .drive-meter div { height:100%; background:var(--platform-color); }
-    .drive-hud dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 10px; margin:0; }
-    .drive-hud dt { color:#b6dfbc; }
-    .drive-hud dd { margin:0; overflow-wrap:anywhere; }
     .drive-track {
+      position:absolute; z-index:1; left:50%; bottom:calc(max(14px,env(safe-area-inset-bottom)) + 58px);
+      width:min(440px,calc(100% - 28px)); box-sizing:border-box; transform:translateX(-50%);
       display:grid; grid-template-columns:58px minmax(0,1fr); align-items:center; gap:0 12px;
       padding:8px; background:#243936; border:1px solid #aac7af70; border-radius:5px;
     }
@@ -243,6 +259,21 @@
       width:fit-content; max-width:calc(100% - 28px); padding:6px; background:#09282be8;
     }
     .crt-immersive .crt-stats-controls { gap:8px; }
+    .drive-timeline {
+      position:absolute; z-index:2; left:50%; bottom:max(14px,env(safe-area-inset-bottom));
+      transform:translateX(-50%); width:min(440px,calc(100% - 28px)); box-sizing:border-box;
+      display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+      gap:10px; padding:8px 12px; background:#09282bf2; border:1px solid #aac7af70;
+    }
+    .drive-timeline button { padding:8px 4px; min-width:64px; }
+    .drive-time-controls { display:grid; gap:4px; min-width:0; }
+    .drive-time-controls output { font:600 12px/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+    .drive-time-controls input { width:100%; min-width:0; margin:0; accent-color:#b6dfbc; cursor:pointer; }
+    @media (max-width:1000px) {
+      .drive-timeline { bottom:calc(max(14px,env(safe-area-inset-bottom)) + 55px); }
+      .drive-track { bottom:calc(max(14px,env(safe-area-inset-bottom)) + 113px); }
+      .drive-audio { bottom:calc(max(14px,env(safe-area-inset-bottom)) + 194px); }
+    }
     .crt-immersive::after {
       content:''; position:absolute; inset:0; pointer-events:none;
       background:repeating-linear-gradient(transparent 0 3px,#0002 3px 4px);
@@ -256,12 +287,12 @@
     .crt-chart i:first-child { background:#ff8a7a; }
     .crt-chart i:last-child { background:#89e1a3; }
     .crt-chart-axis { display:flex; justify-content:space-between; }
-    .crt-stats-controls button {
+    .crt-stats-controls button, .drive-timeline button {
       font:900 clamp(18px,3vw,27px)/1 Impact,'Arial Narrow',sans-serif;
       letter-spacing:-.02em; text-transform:uppercase; color:#74a8a0;
       background:transparent; border:0; padding:8px 10px; cursor:pointer;
     }
-    .crt-stats-controls button:hover, .crt-stats-controls button:focus-visible,
+    .drive-timeline button:hover, .drive-timeline button:focus-visible, .crt-stats-controls button:hover, .crt-stats-controls button:focus-visible,
     .crt-stats-controls button[aria-pressed="true"] {
       color:#e2ffca; text-shadow:-1px 0 #7de2ff,1px 0 #e6a489,0 0 6px #b6f7c388;
     }
@@ -292,7 +323,7 @@
 </head>
 <body>
   <main class="crt-viewer" data-crt-intro>
-    <div class="horizon" aria-hidden="true"><canvas class="pixel-sky"></canvas></div>
+    <div class="horizon" aria-hidden="true" hidden><canvas class="pixel-sky"></canvas></div>
     <canvas class="crt-model" tabindex="0" aria-label="Televisor y DVD en 3D. Arrastra para girarlo."></canvas>
     <p role="status">Cargando televisor 3D.</p>
     <div class="crt-interface" hidden>
@@ -314,33 +345,43 @@
       <section class="crt-stats" hidden aria-labelledby="crt-stats-title">
         <h2 id="crt-stats-title"></h2>
         <canvas class="crt-drive" width="320" height="180" aria-hidden="true"></canvas>
-        <aside class="drive-hud" aria-label="Estadísticas del tramo">
-          <output data-drive-clock aria-live="off"></output>
-          <h3 data-drive-activity></h3>
+        <aside class="drive-hud" aria-label="Estadísticas por hora">
+          <span data-drive-hour-range></span>
+          <h3 data-drive-creator></h3>
+          <p>Género más escuchado (aprox.) <strong data-drive-genre>Sin datos</strong></p>
           <div class="drive-shares" data-drive-metrics aria-label="Escuchas por plataforma en esta hora"></div>
-          <dl>
-            <dt>Artista o canal principal</dt><dd data-drive-creator></dd>
-          </dl>
-          <div class="drive-track">
+        </aside>
+          <div class="drive-track" data-drive-track>
             <div class="drive-cover" aria-hidden="true">&#9835;<img data-drive-cover alt="" hidden></div>
             <div>
               <p data-drive-song></p>
               <p data-drive-artist></p>
             </div>
           </div>
-        </aside>
         <div class="drive-audio" data-drive-audio hidden></div>
         <div class="crt-chart" role="img" hidden></div>
         <p data-stats-summary aria-live="polite"></p>
+        <div class="drive-timeline" data-drive-timeline>
+          <button type="button" data-drive-next aria-label="Reproducir recorrido">Play</button>
+          <div class="drive-time-controls">
+            <output data-drive-clock for="drive-time" aria-live="off"></output>
+            <input id="drive-time" type="range" min="0" max="1439" step="1" aria-label="Hora del recorrido">
+          </div>
+        </div>
         <div class="crt-stats-controls">
           <button type="button" data-stats-back>Volver</button>
-          <button type="button" data-drive-next>Play</button>
           <button type="button" data-drive-compare aria-pressed="false">Comparar</button>
         </div>
       </section>
     </div>
     <button type="button" class="tv-power" aria-label="Apagar televisor" aria-pressed="true" hidden></button>
-    <label class="hour-control"><span>selector de hora</span><output hidden for="listen-hour"></output><input id="listen-hour" data-hour-selector type="range" min="0" max="1439" step="1"></label>
+    <div class="hour-control">
+      <div class="hour-control-label">
+        <label for="listen-hour">Selector de hora</label>
+        <output for="listen-hour" aria-live="off"></output>
+      </div>
+      <input id="listen-hour" data-hour-selector type="range" min="0" max="1439" step="1">
+    </div>
   </main>
 </body>
 </html>
