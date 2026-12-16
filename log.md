@@ -222,3 +222,15 @@ Historial cronol├│gico del trabajo realizado sobre `tell0ga/ProjectePersonal
 
 ## 2026-12-16 - Generos estimados
 - Se anadio una clasificacion aproximada por artista y por etiquetas explicitas del titulo. El mapa muestra el genero con mas reproducciones clasificadas en cada hora.
+
+## 2026-12-16 - Estetica CRT del mapa y movimiento del metro
+- Se acercaron la paleta, los paneles y la textura de pantalla del mapa a la portada. El metro se dibujo mas pequeno y ahora recorre curvas suavizadas conservando los extremos.
+
+## 2026-12-16 - Efecto de pantalla en el mapa
+- Se recupero el color previo de la ortofoto. Estadisticas comparte la textura de la pantalla inicial y abre con un breve destello horizontal.
+
+## 2026-12-16 - Plasma en toda la vista de Estadisticas
+- Se reforzaron las lineas de pantalla en una capa sobre el mapa, los paneles y los controles, sin interceptar clics.
+
+## 2026-12-16 - Intensidad del efecto de plasma
+- Se bajaron la intensidad de la trama RGB, las lineas y el sombreado, y se acorto el destello de entrada.

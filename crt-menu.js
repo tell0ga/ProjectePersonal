@@ -673,6 +673,24 @@
     };
   }
 
+  function smoothMetroPath(path) {
+    const points = [path[0]];
+    const mix = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t);
+    for (let i = 1; i < path.length - 1; i++) {
+      const corner = path[i];
+      const entry = mix(corner, path[i - 1], .23);
+      const exit = mix(corner, path[i + 1], .23);
+      for (let step = 0; step <= 8; step++) {
+        const t = step / 8;
+        points.push(mix(mix(entry, corner, t), mix(corner, exit, t), t));
+      }
+    }
+    return [...points, path.at(-1)];
+  }
+
+  const smoothMetro = smoothMetroPath(metro);
+  const smoothMetroReturn = [...smoothMetro].reverse();
+
   function drawDrive(hour, progress) {
     if (drive.clientWidth && drive.clientHeight) {
       const ratio = drive.clientWidth / drive.clientHeight;
@@ -684,19 +702,26 @@
       }
     }
     const ctx = drive.getContext('2d');
-    const path = route[leg][2];
-    const onMetro = isMetroPath(path);
+    const routePath = route[leg][2];
+    const onMetro = isMetroPath(routePath);
+    const path = onMetro ? (routePath === metro ? smoothMetro : smoothMetroReturn) : routePath;
     const distances = path.slice(1).map(([x,y], i) => Math.hypot(x-path[i][0], y-path[i][1]));
-    let distance = Math.min(progress, .99999) * distances.reduce((sum, length) => sum + length, 0);
-    let segment = 0;
-    while (segment < distances.length - 1 && distance >= distances[segment]) {
-      distance -= distances[segment++];
+    const length = distances.reduce((sum, distance) => sum + distance, 0);
+    function pointAt(distance) {
+      let segment = 0;
+      while (segment < distances.length - 1 && distance >= distances[segment]) {
+        distance -= distances[segment++];
+      }
+      const [x0, y0] = path[segment];
+      const [x1, y1] = path[segment + 1] || [x0, y0];
+      const fraction = distance / (distances[segment] || 1);
+      return [x0 + (x1 - x0) * fraction, y0 + (y1 - y0) * fraction];
     }
-    const [x0, y0] = path[segment];
-    const [x1, y1] = path[segment + 1] || [x0, y0];
-    const fraction = distance / (distances[segment] || 1);
-    const x = x0 + (x1 - x0) * fraction;
-    const y = y0 + (y1 - y0) * fraction;
+    const t = Math.max(0, Math.min(1, progress));
+    const distance = length * (onMetro ? .72 * t + .28 * t * t * (3 - 2 * t) : t);
+    const [x, y] = pointAt(distance);
+    const [ax, ay] = pointAt(Math.max(0, distance - 2));
+    const [bx, by] = pointAt(Math.min(length, distance + 2));
     const rect = (color, x, y, w, h) => {
       ctx.fillStyle = color;
       ctx.fillRect(x, y, w, h);
@@ -717,7 +742,7 @@
     }
     ctx.font = 'bold 4px monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff1d8';
+    ctx.fillStyle = '#e2ffca';
     for (const [name, px, py] of [
       ['LES CORTS',34,48], ['L’ILLA DIAGONAL',gym[0],gym[1]-13], ['SANTS ESTACIÓ',90,121],
       ['EIXAMPLE',172,59], ['EL RAVAL',274,105], ['MONTJUÏC',224,187], ['PORT VELL',335,155]
@@ -760,12 +785,12 @@
     drawMapMarkers(ctx,x,y);
     ctx.restore();
     ctx.translate(x,y);
-    const heading = path.length > 1 ? Math.atan2(y1-y0,x1-x0) : -Math.PI/2;
+    const heading = path.length > 1 ? Math.atan2(by-ay,bx-ax) : -Math.PI/2;
     if (onMetro) {
       ctx.rotate(heading);
 
       ctx.save();
-      ctx.scale(.88,.67);
+      ctx.scale(.59,.51);
       rect('#28302b66',-10,-2,21,5);
       ctx.beginPath();
       ctx.moveTo(-12,-1.7);
